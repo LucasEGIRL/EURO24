@@ -74,6 +74,20 @@
             transform-origin: center;
         }
 
+        #separationLines, #separationLabels {
+            position:absolute; inset:0; width:100%; height:100%; pointer-events:none;
+        }
+        #separationLabels { z-index:3; }
+        #separationLines line { vector-effect:non-scaling-stroke; }
+        .separationTrack { stroke:white; stroke-width:2.5px; }
+        .separationLink { stroke:#d4e5e0; stroke-width:1px; stroke-dasharray:4 4; }
+        .separationLabel {
+            position:absolute; pointer-events:auto; white-space:nowrap; cursor:pointer;
+            transform:translate(-50%, -50%) scale(var(--separation-scale, 1));
+            border:1px solid #91a6a0; border-radius:3px; padding:3px 6px;
+            color:white; background:#162522; font:bold 11px Consolas, monospace;
+        }
+
         .aircraftIcon {
             width: 22px;
             height: 22px;
@@ -549,10 +563,12 @@
                 </g>
             </svg>
             <div id="airports" aria-hidden="true"></div>
+            <svg id="separationLines" aria-hidden="true"></svg>
             <div
                 class="aircraftLayer"
                 id="aircraftLayer">
             </div>
+            <div id="separationLabels"></div>
 
         </div>
 
@@ -1260,6 +1276,7 @@ function updateMap() {
     mapContent.style.setProperty("--chartLabel", scale >= 4 ? "none" : "block");
     const markerScale = 1 / scale;
     mapContent.style.setProperty("--counter", markerScale);
+    mapContent.style.setProperty("--separation-scale", 1 / scale);
     mapContent.style.setProperty("--secondary", scale >= 0.95 ? "block" : "none");
 
 
@@ -1346,7 +1363,7 @@ map.addEventListener("wheel", event => {
 }, {passive:false});
 
 map.addEventListener("dblclick", event => {
-    if (event.target.closest("button,a,.aircraftMarker")) return;
+    if (event.target.closest("button,a,.aircraftMarker") || performance.now() < suppressRadarDoubleClick) return;
     const point = relativePoint(event);
     zoomAt(event.shiftKey ? 0.5 : 2, point.x, point.y);
 });
@@ -1451,6 +1468,133 @@ const aircraftMarkers = new Map();
 
 let aircraftData = {};
 
+const separationLines = document.getElementById("separationLines");
+const separationLabels = document.getElementById("separationLabels");
+// Approximate 24data simulation scale, estimated from position and ground-speed samples.
+const unitsPerNauticalMile = 2000;
+const separations = new Map();
+let separationDrag, stripClick;
+let suppressRadarDoubleClick = 0;
+
+function separationLine(className) {
+    const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+    line.setAttribute("class", className);
+    separationLines.append(line);
+    return line;
+}
+
+function positionLine(line, from, to) {
+    line.setAttribute("x1", from.x);
+    line.setAttribute("y1", from.y);
+    line.setAttribute("x2", to.x);
+    line.setAttribute("y2", to.y);
+}
+
+function separationVelocity(aircraft) {
+    const speed = aircraft.groundSpeed ?? aircraft.speed;
+    if (speed === 0) return {x:0, y:0};
+    if (!Number.isFinite(speed) || speed < 0 || !Number.isFinite(aircraft.heading)) return null;
+    const heading = aircraft.heading * Math.PI / 180;
+    const unitsPerSecond = speed * unitsPerNauticalMile / 3600;
+    return {x:Math.sin(heading) * unitsPerSecond, y:-Math.cos(heading) * unitsPerSecond};
+}
+
+function closestApproach(first, second) {
+    const a = separationVelocity(first), b = separationVelocity(second);
+    if (!a || !b) return null;
+    const dx = second.position.x - first.position.x, dy = second.position.y - first.position.y;
+    const vx = b.x - a.x, vy = b.y - a.y;
+    const speedSquared = vx * vx + vy * vy;
+    const seconds = speedSquared > 1e-8 ? Math.max(0, -(dx * vx + dy * vy) / speedSquared) : 0;
+    return {
+        seconds,
+        distance:Math.hypot(dx + vx * seconds, dy + vy * seconds) / unitsPerNauticalMile,
+        first:{x:first.position.x + a.x * seconds, y:first.position.y + a.y * seconds},
+        second:{x:second.position.x + b.x * seconds, y:second.position.y + b.y * seconds}
+    };
+}
+
+function removeSeparation(key) {
+    const {link, tracks, label} = separations.get(key);
+    for (const element of [link, ...tracks, label]) element.remove();
+    separations.delete(key);
+}
+
+function updateSeparations() {
+    for (const [key, {calls, link, tracks, label}] of separations) {
+        if (calls.some(call => !aircraftMarkers.has(call))) {
+            removeSeparation(key);
+            continue;
+        }
+        const [first, second] = calls.map(call => aircraftData[call]);
+        const a = projectAircraft(first.position), b = projectAircraft(second.position);
+        const cpa = closestApproach(first, second);
+        positionLine(link, a, b);
+        label.style.left = (a.x + b.x) / 2 + "px";
+        label.style.top = (a.y + b.y) / 2 + "px";
+        tracks.forEach(track => { track.style.display = cpa ? "" : "none"; });
+        if (!cpa) {
+            label.textContent = "CPA unavailable";
+            continue;
+        }
+        positionLine(tracks[0], a, projectAircraft(cpa.first));
+        positionLine(tracks[1], b, projectAircraft(cpa.second));
+        const seconds = Math.round(cpa.seconds);
+        const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+        label.textContent = `CPA ≈ ${cpa.distance.toFixed(1)} NM · ${seconds ? time : "NOW"}`;
+    }
+}
+
+function addSeparation(first, second) {
+    const calls = [first, second].sort();
+    const key = JSON.stringify(calls);
+    if (separations.has(key)) return;
+    const label = document.createElement("button");
+    label.type = "button";
+    label.className = "separationLabel";
+    label.title = `${first} / ${second} · Double-click to remove`;
+    label.ondblclick = event => {
+        event.stopPropagation();
+        removeSeparation(key);
+    };
+    separationLabels.append(label);
+    separations.set(key, {calls, label, link:separationLine("separationLink"),
+        tracks:[separationLine("separationTrack"), separationLine("separationTrack")]});
+    updateSeparations();
+}
+
+aircraftLayer.addEventListener("pointerdown", event => {
+    const marker = event.target.closest(".aircraftMarker");
+    if (!marker || separationDrag || event.button !== 0 || event.pointerType !== "mouse" ||
+        stripClick?.call !== marker.dataset.callsign) return;
+    event.preventDefault();
+    clearTimeout(stripClick.timer);
+    stripClick = undefined;
+    separationDrag = {id:event.pointerId, call:marker.dataset.callsign, line:separationLine("separationLink")};
+    map.setPointerCapture(event.pointerId);
+});
+
+map.addEventListener("pointermove", event => {
+    if (separationDrag?.id !== event.pointerId || !aircraftMarkers.has(separationDrag.call)) return;
+    const rect = mapContent.getBoundingClientRect();
+    const scale = fitScale * zoom;
+    positionLine(separationDrag.line, projectAircraft(aircraftData[separationDrag.call].position),
+        {x:(event.clientX - rect.left) / scale, y:(event.clientY - rect.top) / scale});
+});
+
+for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+    map.addEventListener(type, event => {
+        if (separationDrag?.id !== event.pointerId) return;
+        const {call, line} = separationDrag;
+        separationDrag = undefined;
+        line.remove();
+        suppressRadarDoubleClick = performance.now() + 350;
+        if (event.type !== "pointerup") return;
+        const marker = document.elementFromPoint(event.clientX, event.clientY)?.closest(".aircraftMarker");
+        const other = marker?.dataset.callsign;
+        if (other && other !== call && aircraftMarkers.has(call)) addSeparation(call, other);
+    });
+}
 
 
 // =====================================
@@ -1527,11 +1671,11 @@ function updateAircraft() {
 
             marker.className = "aircraftMarker";
             marker.dataset.callsign = callsign;
-            marker.title = "Open flight strip: " + callsign;
+            marker.title = callsign + " · Click for flight strip · Double-click and drag for separation";
 
             marker.innerHTML = `
                 <div class="aircraftIcon">
-                    <img class="aircraftImage">
+                    <img class="aircraftImage" draggable="false">
                 </div>
 
                 <div class="aircraftLabel"></div>
@@ -1623,6 +1767,7 @@ function updateAircraft() {
 
     connection.title =
         `Received: ${Object.keys(aircraftData).length} | Displayed: ${currentCallsigns.size} | Invalid: ${invalidCount}`;
+    updateSeparations();
 
 }
 </script>
@@ -2026,7 +2171,20 @@ function updateAircraft() {
     };
     aircraftLayer.addEventListener("click", event => {
         const marker = event.target.closest(".aircraftMarker");
-        if (marker) openStrip(marker.dataset.callsign);
+        if (!marker) return;
+        const call = marker.dataset.callsign;
+        if ((event.pointerType && event.pointerType !== "mouse") || event.detail === 0) {
+            openStrip(call);
+            return;
+        }
+        if (stripClick) {
+            clearTimeout(stripClick.timer);
+            openStrip(stripClick.call);
+        }
+        stripClick = {call, timer:setTimeout(() => {
+            stripClick = undefined;
+            if (aircraftMarkers.has(call)) openStrip(call);
+        }, 350)};
     });
     const lists = ["departure","arrival"];
     function localCodes() {
