@@ -1,0 +1,266 @@
+// Run with Node.js 22+ (built-in fetch and WebSocket).
+const http = require("node:http");
+const fs = require("node:fs");
+const path = require("node:path");
+const { randomUUID } = require("node:crypto");
+const { WebSocketServer } = require("ws");
+const port = 8424;
+const api = "https://24data.ptfs.app";
+const clients = new Set();
+const streams = ["main", "event"];
+const plans = { main: new Map(), event: new Map() };
+// An optional one-time snapshot preserves recent filings during a local restart.
+if (process.env.EURO24_PLAN_SNAPSHOT) {
+    const snapshot = JSON.parse(fs.readFileSync(process.env.EURO24_PLAN_SNAPSHOT,"utf8"));
+    for (const stream of streams) {
+        for (const plan of snapshot[stream]) {
+            if (Date.now() - plan.filed < 7200000) plans[stream].set(plan.realcallsign || plan.callsign, plan);
+        }
+    }
+}
+const traffic = { main: null, event: null };
+const atis = new Map();
+let positions = null;
+let socket, retry = 3000, lastFrame = 0;
+
+function send(res, type, data) {
+    if (res.readyState !== 1) return false;
+    if (res.bufferedAmount > 2_000_000) { res.terminate(); return false; }
+    res.send(JSON.stringify({type, data}));
+    return true;
+}
+function broadcast(type, data, stream) {
+    for (const res of clients) {
+        if (!stream || res.stream === stream) send(res, type, data);
+    }
+}
+function roster(stream) {
+    const peers = [...clients].filter(c => c.stream === stream && c.station);
+    const stations = peers.map(c => ({id:c.peerId, name:c.station}));
+    for (const peer of peers) send(peer, "stations", [
+        ...stations,
+        ...(localControllers(peer, peers).length ? [{id:"local-atc", name:"Local ATC"}] : [])
+    ]);
+}
+function localControllers(sender, peers) {
+    return peers.filter(c => c !== sender && c.readyState === 1 && !c.pilot && (
+        (sender.airport && c.airport === sender.airport && /_(GND|TWR)$/.test(c.station)) ||
+        (sender.region && c.region === sender.region && /_CTR$/.test(c.station))));
+}
+async function verifyPilot(res, message) {
+    if (!res.pilot || res.station) return;
+    if (message.type === "pilotChallenge") {
+        if (!/^[1-9]\d{0,14}$/.test(message.userId)) return send(res,"pilotStatus","Enter your numeric Roblox user ID.");
+        res.challenge = {userId:message.userId, code:"EURO24-" + randomUUID(), expires:Date.now()+600000};
+        return send(res,"pilotCode",res.challenge.code);
+    }
+    const challenge = res.challenge;
+    if (!challenge || challenge.expires < Date.now()) return send(res,"pilotStatus","Generate a new code.");
+    if (res.lastVerify && Date.now()-res.lastVerify < 3000) return;
+    res.lastVerify = Date.now();
+    try {
+        const response = await fetch("https://users.roblox.com/v1/users/" + challenge.userId,{signal:AbortSignal.timeout(6000)});
+        if (!response.ok) throw Error();
+        const profile = await response.json();
+        if (res.challenge !== challenge || res.readyState !== 1) return;
+        if (profile.isBanned || !String(profile.description || "").split(/\s+/).includes(challenge.code)) {
+            return send(res,"pilotStatus","Code not found. Paste it on its own line in your Roblox profile bio.");
+        }
+        res.challenge = null;
+        res.station = profile.name;
+        send(res,"pilotStatus","Verified as " + profile.name + ". You can remove the code.");
+        send(res,"chatReady",{id:res.peerId});
+        roster(res.stream);
+    } catch { send(res,"pilotStatus","Roblox profile unavailable. Try again shortly."); }
+}
+function subscribe(res, stream, station, airport, region) {
+    res.stream = stream;
+    res.peerId = randomUUID();
+    res.pilot = station === "PILOT";
+    res.airport = airport;
+    res.region = region;
+    res.on("error", () => res.terminate());
+    res.on("message", (raw, binary) => {
+        if (binary) return;
+        let message;
+        try { message = JSON.parse(raw.toString()); } catch { return; }
+        if (["pilotChallenge","pilotVerify"].includes(message?.type)) return void verifyPilot(res,message);
+        if (!res.station || message?.type !== "private" || typeof message.id !== "number") return;
+        const {id, to, text} = message;
+        const available = [...clients].filter(c => c !== res && c.stream === stream && c.station && c.readyState === 1);
+        const targets = to === "local-atc" ? localControllers(res, available) : available.filter(c => c.peerId === to);
+        const ok = typeof text === "string" && !!text.trim() && text.length <= 500 &&
+            targets.map(target => send(target,"private",{from:res.peerId,name:res.station,text:text.trim(),
+                local:to === "local-atc"})).some(Boolean);
+        send(res, "privateAck", {id, ok});
+    });
+    clients.add(res);
+    res.on("close", () => {
+        clients.delete(res);
+        if (res.station) roster(stream);
+    });
+    if (!res.pilot && station && /^[A-Z0-9_ .-]{1,24}$/.test(station)) {
+        res.station = station;
+        res.peerId = randomUUID();
+            send(res, "chatReady", {id:res.peerId});
+        roster(stream);
+    }
+    send(res, "traffic", traffic[stream]);
+    send(res, "plans", [...plans[stream].values()]);
+    send(res, "controllers", positions);
+    send(res, "atis", [...atis.values()]);
+}
+
+const assets = new Map([
+    ["/", "index.html"], ["/index.html","index.html"],
+    ["/ATC24Map.png","ATC24Map.png"], ["/24SPY-LICENSE.md","24SPY-LICENSE.md"],
+    ...["ILAR","ITKO","IBTH","IZOL"].map(code => ["/IMAGES/"+code+".svg","IMAGES/"+code+".svg"])
+]);
+const types = {".html":"text/html; charset=utf-8", ".png":"image/png",
+    ".svg":"image/svg+xml", ".md":"text/plain; charset=utf-8"};
+const server = http.createServer((req, res) => {
+    if (!["127.0.0.1:" + port, "localhost:" + port].includes(req.headers.host)) return res.writeHead(403).end();
+    if (req.method !== "GET") return res.writeHead(405).end();
+    const route = req.url.split("?")[0];
+    const file = assets.get(route);
+    if (!file) return res.writeHead(404).end();
+    res.setHeader("Content-Type", types[path.extname(file)]);
+    res.setHeader("Cache-Control", file === "index.html" ? "no-store" : "private, max-age=300");
+    const resource = fs.createReadStream(path.join(__dirname, file));
+    resource.on("error", () => res.writeHead(404).end());
+    resource.pipe(res);
+});
+
+const radarSockets = new WebSocketServer({noServer:true, maxPayload:4096});
+server.on("upgrade", (req, connection, head) => {
+    const host = req.headers.host;
+    if (!["127.0.0.1:" + port, "localhost:" + port].includes(host) ||
+        req.headers.origin !== "http://" + host) return connection.destroy();
+    const [route, query] = req.url.split("?");
+    if (route !== "/ws") return connection.destroy();
+    const params = new URLSearchParams(query);
+    radarSockets.handleUpgrade(req, connection, head, client => {
+        subscribe(client, params.get("stream") === "event" ? "event" : "main", params.get("station"),
+            params.get("airport"), params.get("region"));
+    });
+});
+
+function setTraffic(stream, data, timestamp, fallback = false) {
+    if (!data || Array.isArray(data) || typeof data !== "object") return;
+    const time = Date.parse(timestamp);
+    traffic[stream] = { aircraft:data, fallback, time:Number.isFinite(time) ? time : Date.now(), received:Date.now() };
+    broadcast("traffic", traffic[stream], stream);
+}
+
+function receive({t, d, s}) {
+    const stream = t?.startsWith("EVENT_") ? "event" : "main";
+    switch (t) {
+        case "ACFT_DATA": case "EVENT_ACFT_DATA":
+            setTraffic(stream, d, s);
+            break;
+        case "FLIGHT_PLAN": case "EVENT_FLIGHT_PLAN": {
+            const callsign = d?.realcallsign || d?.callsign;
+            if (typeof callsign !== "string") return;
+            plans[stream].set(callsign, {...d, filed:Date.now()});
+            broadcast("plans", [...plans[stream].values()], stream);
+            break;
+        }
+        case "CONTROLLERS":
+            if (!Array.isArray(d)) return;
+            positions = d;
+            broadcast("controllers", positions);
+            break;
+        case "ATIS":
+            for (const item of Array.isArray(d) ? d : [d]) {
+                if (item?.airport) atis.set(item.airport, item);
+            }
+            broadcast("atis", [...atis.values()]);
+    }
+}
+
+async function snapshot(route) {
+    const res = await fetch(api + route, {signal:AbortSignal.timeout(8000)});
+    if (!res.ok) throw Error(route + " HTTP " + res.status);
+    return res.json();
+}
+async function seed() {
+    const before = positions;
+    const previous = new Map(atis);
+    await Promise.all([
+        snapshot("/controllers").then(data => {
+            if (positions === before) receive({t:"CONTROLLERS", d:data});
+        }).catch(console.warn),
+        snapshot("/atis").then(data => {
+            if (!Array.isArray(data)) return;
+            receive({t:"ATIS", d:data.filter(a => a && previous.get(a.airport) === atis.get(a.airport))});
+        }).catch(console.warn)
+    ]);
+}
+
+// Only poll a quiet feed while a local client is watching it. One request
+// per stream per three seconds at most, regardless of tab count.
+const polling = new Set();
+async function fallback(stream) {
+    if (polling.has(stream) || ![...clients].some(c => c.stream === stream)) return;
+    const previous = traffic[stream];
+    if (previous && !previous.fallback && Date.now() - previous.received < 6500) return;
+    polling.add(stream);
+    try {
+        const data = await snapshot(stream === "main" ? "/acft-data" : "/acft-data/event");
+        if (traffic[stream] === previous) setTraffic(stream, data, null, true);
+    } catch (error) {
+        console.warn("Snapshot unavailable:", error.message);
+    } finally { polling.delete(stream); }
+}
+
+function connect() {
+    const ws = new WebSocket("wss://24data.ptfs.app/wss");
+    socket = ws;
+    lastFrame = Date.now();
+    ws.onopen = () => {
+        console.log("24data stream connected");
+        seed();
+    };
+    ws.onmessage = event => {
+        if (socket !== ws) return;
+        try {
+            receive(JSON.parse(event.data));
+            lastFrame = Date.now();
+            retry = 3000;
+        } catch (error) { console.warn("Invalid 24data frame", error.message); }
+    };
+    ws.onerror = () => console.warn("24data stream unavailable");
+    ws.onclose = () => {
+        if (socket !== ws) return;
+        socket = null;
+        positions = null;
+        atis.clear();
+        broadcast("controllers", null);
+        broadcast("atis", []);
+        setTimeout(connect, retry);
+        retry = Math.min(60000, retry * 2);
+    };
+}
+server.listen(port, "127.0.0.1", () => {
+    console.log("Euro24 running at http://127.0.0.1:" + port);
+    connect();
+    setInterval(() => {
+        const now = Date.now();
+        if (socket && now - lastFrame > 20000) socket.close();
+        for (const stream of streams) {
+            if (traffic[stream] && now - traffic[stream].received > 12000) {
+                traffic[stream] = null;
+                broadcast("traffic", null, stream);
+            }
+            fallback(stream);
+            const list = plans[stream];
+            const count = list.size;
+            for (const [id, plan] of list) {
+                if (now - plan.filed > 7200000) list.delete(id);
+            }
+            if (count !== list.size) broadcast("plans", [...list.values()], stream);
+        }
+        for (const res of clients) res.ping();
+    }, 3000);
+});
+

@@ -1,0 +1,2249 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Euro24</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            background: linear-gradient(to right, #202020, #111111);
+            overflow: hidden;
+        }
+
+        .map {
+            width: 100%;
+            height: calc(100dvh - 26px - var(--console-height));
+            position: relative;
+            overflow: hidden;
+            background: linear-gradient(to right, #202020, #111111);
+            cursor: grab;
+            touch-action: none;
+        }
+
+        .map:active {
+            cursor: grabbing;
+        }
+
+        .mapContent {
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            transform-origin: center;
+        }
+
+        .mapImg {
+            display: block;
+            width: 100%;
+            height: 100%;
+            user-select: none;
+            pointer-events: none;
+        }
+
+        .map .mapImg { filter: brightness(2.1) contrast(1.16); }
+        .map { background: #1b1b1b; }
+        #groundCharts { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+        #airports { position:absolute; inset:0; pointer-events:none; }
+        #airports span {
+            position:absolute; color:#b5cbc5; font: bold 11px Consolas, monospace;
+            text-shadow: 1px 1px 2px black; white-space:nowrap; transform-origin:left center;
+            transform: translateY(-50%) scale(var(--counter));
+        }
+        #airports span::before { content:""; display:inline-block; width:5px; height:5px;
+            border:1px solid currentColor; margin:0 4px 0 -3px; }
+        #airports .available { color:#82edbb; display:var(--chartLabel); }
+        #airports .secondary { display:var(--secondary); }
+        #mapCredit { position:absolute; bottom:4px; right:6px; color:#afb8b6; font:10px Tahoma,sans-serif; }
+        .aircraftLayer {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+        }
+
+        .aircraftMarker {
+            position: absolute;
+            width: 22px;
+            height: 22px;
+            transform: translate(-50%, -50%) scale(var(--counter, 1));
+            transform-origin: center;
+        }
+
+        .aircraftIcon {
+            width: 22px;
+            height: 22px;
+            filter: drop-shadow(0 0 3px black);
+        }
+
+        .aircraftImage {
+            display: block;
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+
+        .aircraftIcon.emergency {
+            filter: drop-shadow(0 0 5px red);
+        }
+
+        .aircraftLabel {
+            position: absolute;
+            top: 27px;
+            left: 50%;
+            transform: translateX(-50%);
+            white-space: nowrap;
+            color: white;
+            font: 11px monospace;
+            text-shadow: 1px 1px 3px black;
+            background: rgba(0, 0, 0, 0.65);
+            padding: 2px 4px;
+            border-radius: 3px;
+        }
+
+        body { --console-height: min(116px, 40dvh); }
+        .topbar, .console {
+            font: 12px/16px Consolas, "Courier New", monospace;
+            color: #eee;
+        }
+        .topbar, .console footer, .compose, .filters {
+            display: flex;
+            align-items: center;
+            gap: 3px;
+            padding: 2px 4px;
+        }
+        .topbar, .console footer {
+            background: #094438;
+            border-block: 1px solid #578678 #001b16;
+        }
+        .topbar { height: 26px; position: relative; z-index: 4; }
+        .topbar strong { margin: 0 8px; letter-spacing: 1px; }
+        button, .topbar summary {
+            cursor: pointer;
+            font: bold 11px/16px Tahoma, sans-serif;
+            color: #111;
+            background: #bcbdb9;
+            border: 1px solid;
+            border-color: #eee #444 #444 #eee;
+            padding: 0 8px;
+            white-space: nowrap;
+        }
+        button:hover, .topbar summary:hover { background: #deded9; }
+        button:active, button[aria-pressed=true], .topbar details[open] summary {
+            background: #142e27;
+            border-color: #101714 #7d998c #7d998c #101714;
+            color: #9affb1;
+        }
+        .topbar summary { list-style: none; }
+        .popup {
+            position: absolute;
+            background: #343536;
+            border: 1px solid #aaa;
+            box-shadow: 3px 4px 0 #0008;
+            padding: 3px;
+        }
+        .popup { top: 24px; width: 190px; }
+        .popup button { display: block; width: 100%; text-align: left; padding: 4px 9px; }
+        .departure-table-wrapper { overflow: auto; }
+        .departure-table { width: 100%; text-align: center; }
+        .departure-table th { padding: 0 6px; background: #555; }
+        #connection { margin-left: auto; color: #ffd180; }
+        #clock { margin: 0 6px; color: #b3ffc6; }
+        .console {
+            height: var(--console-height);
+            background: #303030;
+            display: grid;
+            grid-template-rows: 5px auto 24px minmax(0,1fr) 24px;
+        }
+        #grip { background: #51786e; cursor: ns-resize; touch-action: none; }
+        #grip:hover { background: #8bc7ad; }
+        .compose { background: black; color: #86ffae; }
+        .compose:focus-within { box-shadow: inset 0 -1px #72cc92; }
+        .console input {
+            font: inherit;
+            background: #000;
+            color: white;
+            border: 0;
+            min-width: 0;
+            caret-color: #81ff9e;
+        }
+        #chatInput { flex: 1; outline: none; }
+        #chatLog {
+            overflow-y: auto;
+            padding: 2px 5px;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+            scrollbar-color: #929492 #202020;
+            scrollbar-width: thin;
+        }
+        #chatLog time { color: #d3d5da; }
+        #chatLog b { color: #90e7ff; font-weight: normal; }
+        #chatLog .local b { color: #9affad; }
+        #chatLog .private b { color:#ffca80; }
+        #chatLog .private { background:#283735; }
+        #chatLog .private button { background:none; color:#ffca80; font:inherit; border:0; padding:0; text-decoration:underline; }
+        #recipient { background:#103a31; color:#b5ffdc; border:1px solid #487569; font:12px Consolas,monospace; max-width:32vw; }
+        #recipient.direct { background:#453929; color:#ffd793; border-color:#bc985f; }
+        #soundToggle { background:#12493d; color:#e7fff5; }
+        #soundToggle[aria-pressed=false] { color:#ccc; background:#393939; }
+        #privateFilter.unread { color:#19140b; background:#ffca80; }
+        #chatTabs { display:flex; gap:2px; overflow:auto; background:#153b32; }
+        #chatTabs button { background:#273e39; color:#eee; border-color:#4c655d; }
+        #chatTabs button[aria-pressed=true] { background:#105744; }
+        #chatTabs button.newMessage { color:#82ceff; }
+        #pilotVerifyDialog { background:#343736; color:white; border:1px solid #87958f; font:13px Consolas,monospace; }
+        #pilotCode { width:min(440px,80vw); }
+        .console footer { overflow-x:auto; scrollbar-width:thin; }
+        #chatPeers:empty { display:none; }
+        #chatPeers { padding:3px 0; border-bottom:1px solid #43695d; color:#9ef1ca; }
+        #chatPeers button { margin:2px; }
+        #chatLog div:hover { background: #414141; }
+        .filters { padding: 0; }
+        #search { width: 140px; padding-left: 5px; }
+        #coordinates { margin-left: auto; white-space: nowrap; }
+        #latest { background: #ffd57d; }
+        @media(max-width: 620px) {
+            #coordinates, .topbar strong { display: none; }
+            button, .topbar summary { padding-inline: 4px; }
+            #search { flex: 1; }
+        }
+        @media(max-width: 400px) {
+            #departuresButton, #sizeButton { display: none; }
+        }
+        #runways {
+            width: min(548px, 96vw);
+            max-height: 94dvh;
+            padding: 3px;
+            border: 1px solid #91aba2;
+            background: #414745;
+            color: #eef4f1;
+            box-shadow: 4px 5px 12px #0008;
+            font: 12px Tahoma, sans-serif;
+            accent-color: #147253;
+        }
+        #runways::backdrop { background: #0003; }
+        #runways header, #runways footer, #addRunway {
+            display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+            padding: 5px 8px;
+        }
+        #runways header { background: #094438; border-bottom: 1px solid #729d8c; }
+        #runways header button { margin-left: auto; padding: 0 5px; }
+        .runway-search { display:flex; align-items:center; gap:8px; margin:7px 8px 0; }
+        #findRunway { min-width:0; flex:1; padding:3px 6px; background:#19211f; color:white; border:1px solid #72847d; font:12px Consolas,monospace; }
+        #runwayTotals { color:#b5edda; white-space:nowrap; }
+        #noRunways { margin:12px; }
+        #runwayGrid {
+            height: min(290px, 50dvh);
+            margin: 8px 8px 2px;
+            overflow: auto;
+            background: #242927;
+            border: 2px inset #737b78;
+            scrollbar-color: #758781 #333;
+        }
+        #runways table { width: 100%; border-spacing: 0; text-align: center; white-space: nowrap; }
+        #runways th {
+            position: sticky; top: 0; z-index: 1;
+            background: #bbc3bf; color: #101714; font-weight: normal;
+            border: 1px outset #cdd4ce; padding: 2px 6px;
+        }
+        #runways td { padding: 0 5px; height: 20px; border-right: 1px solid #424945; }
+        #runways :is(th,td):first-child { text-align: left; width: 44%; }
+        #runways tbody tr:nth-child(even) { background: #2d3331; }
+        #runways tbody tr:hover { background: #205444; }
+        #runways td:nth-child(4) { font: bold 13px Consolas, monospace; color: #c6f4df; }
+        #runways input[type=checkbox] { vertical-align: middle; margin: 0; cursor: pointer; }
+        #runways td input {
+            appearance: none; width: 13px; height: 13px;
+            border: 1px solid #89958e; background: #343b38;
+        }
+        #runways td input:checked {
+            border: none; background: #85ffbd; width: 16px; height: 16px;
+            clip-path: polygon(45% 4%,55% 4%,59% 36%,98% 62%,98% 71%,58% 55%,56% 82%,74% 94%,74% 100%,50% 94%,26% 100%,26% 94%,44% 82%,42% 55%,2% 71%,2% 62%,41% 36%);
+        }
+        #runways td:nth-child(3n) input:checked { transform: rotate(180deg); }
+        #runways td:focus-within { outline: 1px solid #9affb1; outline-offset: -2px; }
+        #addRunway input { width: 62px; font: 12px Consolas, monospace; text-transform: uppercase; }
+        #runways footer { border-top: 1px solid #69706e; }
+        #runways footer label { margin-right: auto; }
+        #runways footer button { min-width: 64px; }
+        #saveRunways { background: #095440; color: white; }
+        #runwayButton.active { color: #9affb1; background: #142e27; }
+        #autoRunways { margin:6px 8px; color:#b5edda; }
+        #autoRunways input { accent-color:#137553; }
+        #autoStatus { margin-left:8px; color:#ddd; }
+        #weatherRows .atisRunways { color:#b5edda; font-weight:bold; }
+        @media(max-width: 760px) {
+            .topbar strong, #departuresButton, #sizeButton { display: none; }
+        }
+        @media(max-width: 475px) {
+            #clock { display: none; }
+
+            #connection { overflow: hidden; text-overflow: ellipsis; }
+        }
+        .map { user-select: none; overflow: clip; }
+        #mapTools { position:absolute; left:8px; top:8px; display:grid; gap:2px; padding:3px; background:#094438; }
+        #mapTools button { height:26px; width:34px; padding:0; font-size:17px; }
+        #mapTools #fitWorld, #mapTools #wideWorld { font-size:10px; }
+        #mapTools button:active { color:#9affb1; background:#142e27; }
+        .departure-table-wrapper { max-height:40dvh; }
+        .departure-table td { padding:2px 6px; }
+        .departure-table tr:nth-child(even) { background:#282f2c; }
+        #serverChoice { background:#132b23; color:#b5ffce; border:1px solid #779488; font:12px Consolas,monospace; }
+        #trafficCount { white-space:nowrap; }
+        .aircraftIcon.emergency img { filter: brightness(0) saturate(100%) invert(40%) sepia(100%) saturate(5000%); }
+        @media(max-width:850px) { #trafficCount, .topbar strong {display:none;} }
+        @media(max-width:570px) { #clock {display:none;} }
+        /* Compact radar toolbar */
+        .topbar {
+            padding: 0; gap: 0; background: #093f37; color:#f3fbf9;
+            font: 13px Tahoma, "Segoe UI", sans-serif;
+            border-color:#518579 #061a16;
+        }
+        .strip { display:flex; align-items:stretch; height:100%; min-width:0; }
+        .strip { flex:1; overflow-x:auto; scrollbar-width:none; }
+        .strip::-webkit-scrollbar { display:none; }
+        .topbar #menu { height:100%; }
+        .topbar .popup { left:0; top:25px; }
+        .topbar :is(.strip > *, .strip button, summary, select),
+        .topbar > button, .topbar #serverChoice {
+            display:inline-flex; align-items:center; justify-content:center;
+            gap:5px; height:100%; flex:none; margin:0; padding:0 6px;
+            white-space:nowrap; border:0; border-left:1px solid #26594e;
+            border-right:1px solid #031f1b; border-radius:0;
+            color:inherit; background:#093f37; font:inherit;
+        }
+        .topbar .strip button.stack, .topbar .stack, .topbar #menu summary {
+            flex-direction:column; gap:1px; font:bold 8px/10px Tahoma,sans-serif;
+            text-align:center; letter-spacing:.2px; padding-inline:4px;
+        }
+        .topbar svg { display:block; width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.55; }
+        .topbar .stack svg, .topbar summary svg { width:30px; height:10px; stroke-width:1.15; }
+        .topbar #menu summary svg { width:23px; }
+        .topbar #menu summary:hover { background:#176658; }
+        .topbar > button[hidden] {display:none;}
+        .topbar > button { padding:0 3px; }
+        .topbar :is(button,summary,select):hover, .topbar #serverChoice:hover,
+        .topbar details[open] summary { background:#176658; color:white; }
+        .topbar :focus-visible { outline:1px solid #ffe077; outline-offset:-2px; }
+        .topbar #station { min-width:122px; justify-content:flex-start; }
+        .topbar #connection { font:bold 10px Tahoma,sans-serif; }
+        .topbar #clock { color:white; font-variant-numeric:tabular-nums; }
+        .topbar #serverChoice, .topbar select { cursor:pointer; padding:0 2px; font-size:11px; }
+        #menu #disconnect { margin-top:5px; background:#572a29; color:#ffdfda; border:1px solid #a36960; }
+        #menu #disconnect:hover { background:#853831; color:white; }
+        .topbar #station { user-select:none; cursor:default; }
+        .topbar #viewMode:disabled { color:#91a9a4; cursor:default; }
+        #connectDialog {
+            width:min(320px,96vw); padding:3px; border:1px solid #87958f;
+            background:#343736; color:#eee; font:12px Tahoma,sans-serif;
+        }
+        #connectDialog::backdrop { background:#0003; }
+        #connectDialog header, #connectDialog footer, #connectFields label {
+            display:flex; align-items:center; gap:7px;
+        }
+        #connectDialog header { background:#094438; padding:3px 6px; }
+        #cancelConnect { margin-left:auto; padding:0 4px; }
+        #connectFields { display:grid; gap:6px; padding:10px 7px 8px; }
+        #connectFields label[hidden], #connectDialog [hidden] { display:none; }
+        #connectFields select, #callsign {
+            margin-left:auto; width:74%; height:23px; padding:1px 4px;
+            font:12px Consolas,monospace; color:white; background:#191c1b;
+            border:1px solid #6c7572; color-scheme:dark;
+        }
+        #connectFields select:disabled { color:#999; }
+        #observer { margin:0; accent-color:#117757; }
+        #connectDialog footer { border-top:1px solid #646967; padding:6px 6px 3px; font:12px Consolas,monospace; }
+        #stationPreview { color:#acf5cf; font-weight:bold; overflow-wrap:anywhere; }
+        #stationFreq { color:#ccc; white-space:nowrap; }
+        #join { margin-left:auto; padding:2px 12px; }
+        #connectDialog a { color:#a5ffd5; }
+        #menu summary { min-width:52px; }
+        #labels[aria-pressed=false] { color:#98afa9; background:#132f2a; }
+        .noLabels .aircraftLabel { display:none; }
+        @media(max-width:940px) { .topbar #station { min-width:auto; } .topbar #planCount { display:none; } }
+
+        #flightLists, #scopeLists {
+            position:absolute; top:33px; bottom:calc(var(--console-height) + 22px);
+            font:12px/16px Consolas, monospace; color:#eee; z-index:2;
+            pointer-events:none;
+        }
+        #flightLists { left:52px; width:min(660px, calc(100vw - 338px)); display:flex; flex-direction:column; gap:5px; }
+        #flightLists section { pointer-events:auto; background:#282d2c; border:1px solid #72857e; min-height:0; display:flex; flex-direction:column; }
+        #flightLists [hidden], #scopeLists[hidden] { display:none; }
+        #flightLists header { display:flex; align-items:center; gap:7px; padding:2px 4px; background:#094438; flex-wrap:wrap; }
+        #flightLists header select { margin-left:auto; background:#122522; color:white; font:inherit; border:1px solid #547971; }
+        #flightLists header button { padding:0 5px; }
+        #flightLists table { white-space:nowrap; border-spacing:0; }
+        #flightLists .departure-table-wrapper { scrollbar-width:thin; scrollbar-color:#597569 #222; }
+        #flightLists td:last-child:not([colspan]) { max-width:110px; overflow:hidden; text-overflow:ellipsis; text-align:left; }
+        #flightLists td:nth-child(3) { max-width:95px; overflow:hidden; text-overflow:ellipsis; }
+        #flightLists th { position:sticky; top:0; font-weight:normal; color:#e4e9e6; }
+        #flightLists td { border-right:1px solid #414845; }
+        #flightLists tbody tr:hover { background:#185243; }
+        #flightLists td:nth-child(2) { color:#b5ffd9; }
+        #scopeLists { right:9px; width:258px; display:flex; flex-direction:column; gap:13px; }
+        #scopeLists details { pointer-events:auto; min-height:0; overflow:auto; background:#202322eb; padding:3px 6px 5px; scrollbar-width:thin; scrollbar-color:#597569 #222; }
+        #scopeLists summary { cursor:pointer; font-weight:bold; list-style:none; color:#fff; }
+        #scopeLists summary::after { content:"+"; float:right; color:#9ab7af; }
+        #scopeLists details[open] summary::after { content:"−"; }
+        #scopeLists button { padding:0 5px; background:#2b302f; border:1px solid #525b57; color:#d5d9d7; font: bold 12px/17px Consolas,monospace; }
+        #scopeLists button:hover, #scopeLists button[aria-pressed=true] { background:#094438; color:#b6ffdc; border-color:#4c8977; }
+        #stationRows, #weatherRows { color:#b2b9b6; margin-top:4px; }
+        #stationRows { max-height:26dvh; overflow:auto; scrollbar-width:thin; }
+        #stationRows div { display:grid; grid-template-columns:68px 1fr 54px; gap:3px; }
+        #stationRows div:hover { background:#334c43; }
+        #stationRows span { text-overflow:ellipsis; white-space:nowrap; overflow:hidden; }
+        #stationRows b, #weatherRows b { color:#a0e8ce; }
+        #stationRows span:last-child { text-align:right; }
+        #scopeLists small { color:#a6b0ac; font-weight:normal; }
+        #stationFilters { display:flex; align-items:center; gap:3px; margin:4px 0; }
+        #stationSmart { color:#b7cfc9; user-select:none; margin-left:3px; font-size:11px; }
+        #stationTotal { margin-left:auto; color:#b7cfc9; }
+        #stationRows div { padding:2px 3px; border-left:2px solid #53605e; background:#262c2b; margin-bottom:1px; }
+        #stationRows .nearby { border-color:#74d7b1; background:#103d35; }
+        #stationRows .nearby b { color:#fff; }
+        #stationRows span:last-child { color:#dae4e0; }
+        #weatherRows div { padding:2px 0; border-top:1px solid #39423e; }
+        #weatherRows span { float:right; color:#ddb579; }
+        #weatherRows p { margin:0; color:#eee; overflow-wrap:anywhere; }
+        .strip #wxBar { flex:1 0 152px; min-width:0; padding:0; overflow-x:auto; scrollbar-width:none; justify-content:flex-start; gap:4px; background:#111b19; }
+        #wxBar span { font:12px Tahoma,sans-serif; background:#094438; color:#fff; height:100%; padding:0 6px; display:flex; align-items:center; min-width:150px; flex:1 0 auto; border:1px outset #32645a; }
+        #wxBar .primary { color:#ffaa63; }
+        .aircraftMarker { pointer-events:auto; cursor:pointer; }
+        .aircraftMarker[data-selected], .aircraftMarker:hover { z-index:2; }
+        .aircraftMarker[data-selected] .aircraftLabel, .aircraftMarker:hover .aircraftLabel { background:#08463b; color:#ffda8b; }
+        .aircraftMarker[data-selected] .aircraftIcon { outline:1px solid #ffda8b; border-radius:50%; }
+        #flightLists tr[data-filed] { cursor:pointer; }
+        #flightLists tr[data-selected] { background:#155448; }
+        #flightLists tr[data-edited] td:nth-child(2)::after { content:" *"; color:#ffbd75; }
+        #flightStrip { position:absolute; bottom:var(--console-height); width:100%; z-index:3; overflow:auto; background:#343233; color:#eee; font:11px/15px Consolas, monospace; border-top:2px solid #69837b; padding:2px 4px; }
+        body:has(#flightStrip:not([hidden])) :is(#flightLists,#scopeLists) { bottom:calc(var(--console-height) + 72px); }
+        .stripFields { display:grid; grid-template-columns:145px 55px 69px minmax(180px,1fr) 68px 57px 22px; min-width:600px; }
+        .stripFields > div { min-width:0; padding:0 5px; border-right:2px solid #898988; }
+        .stripFields input, #stripCall { display:block; font:inherit; width:100%; height:17px; color:white; background:transparent; border:none; padding:0 2px; text-overflow:ellipsis; }
+        .stripFields input:focus, .stripFields input:hover { background:#182e28; outline:1px solid #7db8a7; }
+        .stripFields input::placeholder { color:#ababab; }
+        #stripCall { color:#beffdc; overflow:hidden; font-weight:bold; }
+        #stripState { color:#ffcb86; }
+        #flightStrip button { display:block; width:100%; background:#414746; color:white; font:11px/15px Consolas,monospace; padding:0; border:1px solid #687671; }
+        #flightStrip .stripActions button:first-child { background:#095343; }
+        #flightStrip button:hover { color:#a0ffce; }
+        #stripInfo { color:#c8cecb; padding:1px 5px 0; white-space:nowrap; }
+        @media(max-width:820px) {
+            #flightLists { width:calc(100vw - 60px); z-index:3; }
+            #scopeLists { width:min(234px,62vw); }
+        }
+    </style>
+</head>
+
+<body>
+
+    <header class="topbar">
+        <details id="menu">
+            <summary id="menuToggle"><svg viewBox="0 0 24 10"><path d="M1 1h22v8H1zM4 5h3m3 0h4m3 0h3"/></svg><span id="sessionTitle">CONNECT</span></summary>
+            <div class="popup">
+                <button id="resetView">Reset radar view</button>
+                <button id="showDepartures">Toggle departure list</button>
+                <button id="showArrivals">Toggle arrival list</button>
+                <button id="toggleLists">Stations and weather</button>
+                <button id="changeStation">Change station</button>
+                <button id="focusChat">Focus chat (Enter)</button>
+                <button id="resizeChat">Change chat height</button>
+                <button id="help">Keyboard shortcuts</button>
+                <button id="disconnect">Disconnect</button>
+            </div>
+        </details>
+        <div class="strip">
+            <span id="station" role="img" aria-label="ATC24 [OBS]">ATC24 [OBS]</span>
+            <button id="viewMode" disabled aria-keyshortcuts="Tab">RADAR</button>
+            <select id="serverChoice" aria-label="ATC24 server"><option value="main">MAIN</option><option value="event">EVENT</option></select>
+            <span id="connection">OFFLINE</span>
+            <button id="departuresButton" title="Departure list"><span class="stack">DEP<br>LIST</span><span id="planCount">0 FPL</span></button>
+            <button id="arrivalsButton" title="Arrival list"><span class="stack">ARR<br>LIST</span><span id="arrivalPlanCount">0 FPL</span></button>
+            <span id="trafficCount">-- ACFT</span>
+            <time id="clock" title="UTC"></time>
+            <button id="runwayButton" class="stack" aria-haspopup="dialog" title="Local runway settings">SET<br>RWY</button>
+            <button id="sizeButton" class="stack" title="Resize chat">CHAT<br>+</button>
+            <button id="labels" aria-pressed="true" title="Toggle aircraft labels" aria-label="Aircraft labels">
+                <svg viewBox="0 0 18 18"><path d="M1 13h4v4H1zM5 13l6-6M9 2h8v5H9z"/></svg>
+            </button>
+            <div id="wxBar" aria-label="Airport weather"></div>
+        </div>
+        <button id="wideTop" title="Fit map width" aria-label="Fit map width"><svg viewBox="0 0 18 18"><path d="M1 2v14m16-14v14M3 9h12M6 6 3 9l3 3m6-6 3 3-3 3"/></svg></button>
+        <button id="fitTop" title="Fit world" aria-label="Fit world"><svg viewBox="0 0 18 18"><path d="M2 2h14v14H2zM5 5h8v8H5z"/></svg></button>
+        <button id="screen" title="Toggle fullscreen" aria-label="Toggle fullscreen"><svg viewBox="0 0 18 18"><path d="M2 7V2h5m4 0h5v5M2 11v5h5m4 0h5v-5"/></svg></button>
+    </header>
+    <dialog id="connectDialog" aria-labelledby="connectTitle">
+        <form id="connectForm">
+            <header>
+                <strong id="connectTitle">ATC24 Connection</strong>
+                <button type="button" id="cancelConnect" aria-label="Close">&times;</button>
+            </header>
+            <div id="connectFields">
+                <label>FIR<select id="firChoice" autofocus></select></label>
+                <label>Airport<select id="groundAirport"></select></label>
+                <label>Position<select id="positionChoice"></select></label>
+                <label hidden>Callsign<input id="callsign" hidden maxlength="24" autocomplete="off" placeholder="ITKO_APP"></label>
+                <label><input id="pilotMode" type="checkbox"> Pilot</label>
+                <label><input id="observer" type="checkbox"> Observer</label>
+            </div>
+            <small id="startHint" hidden>Run Start Euro24.cmd and open the <a href="http://127.0.0.1:8424/">live radar</a> to connect.</small>
+            <footer>
+                <output id="stationPreview" aria-live="polite"></output>
+                <span id="stationFreq"></span>
+                <button id="join">Connect</button>
+            </footer>
+        </form>
+    </dialog>
+    <dialog id="runways" aria-labelledby="runwayTitle">
+        <header><strong id="runwayTitle">Active airport/runway selector</strong>
+            <button id="closeRunways" aria-label="Close">&times;</button>
+        </header>
+        <div id="autoRunways" hidden>
+            <label><input id="followAtis" type="checkbox"> Follow ATIS</label>
+            <span id="autoStatus"></span>
+        </div>
+        <div class="runway-search">
+            <input id="findRunway" type="search" autocomplete="off" placeholder="Find airport by code or name" aria-label="Find airport by code or name">
+            <output id="runwayTotals"></output>
+        </div>
+        <div id="runwayGrid">
+            <table aria-label="Active airports and runways">
+                <thead><tr><th>Airport</th><th title="Airport departures">DEP</th><th title="Airport arrivals">ARR</th>
+                    <th>RWY</th><th title="Runway departures">DEP</th><th title="Runway arrivals">ARR</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <p id="noRunways" hidden>No active airports. Uncheck the filter to show all.</p>
+        </div>
+        <form id="addRunway">
+            <input name="icao" aria-label="Airport code" placeholder="ICAO" required maxlength="4" pattern="[A-Za-z0-9]{4}">
+            <input name="rwy" aria-label="Runway" placeholder="RWY" required maxlength="3" pattern="(0?[1-9]|[12][0-9]|3[0-6])[LlRrCc]?" title="01 to 36, optionally followed by L, R or C">
+            <button>Add row</button>
+        </form>
+        <footer>
+            <label><input id="activeOnly" type="checkbox"> Show active airports only</label>
+            <button id="clearRunways">Clear</button>
+            <button id="saveRunways">OK</button>
+            <button id="cancelRunways">Cancel</button>
+        </footer>
+    </dialog>
+
+    <div class="map" id="map">
+
+        <div class="mapContent" id="mapContent">
+
+            <img class="mapImg" id="mapImg" alt="ATC24 world map">
+            <svg id="groundCharts" viewBox="0 0 14000 14000" aria-label="Airport ground layouts">
+                <!-- Match the surrounding apron beneath ILAR where the raster
+                     terminal and hangars differ from the ground chart. -->
+                <g transform="translate(9707 10652) scale(.52631579) translate(-300 -250)" fill="#242424">
+                    <path d="M81 381L156 342L193 397L113 448Z"/>
+                    <path d="M183 360L313 296L343 443L264 480L204 369Z"/>
+                    <path d="M342 303L474 236L520 320L385 395Z"/>
+                </g>
+            </svg>
+            <div id="airports" aria-hidden="true"></div>
+            <div
+                class="aircraftLayer"
+                id="aircraftLayer">
+            </div>
+
+        </div>
+
+        <div id="mapTools" role="group" aria-label="Map controls">
+            <button id="zoomIn" aria-label="Zoom in" title="Zoom in">+</button>
+            <button id="zoomOut" aria-label="Zoom out" title="Zoom out">&minus;</button>
+            <button id="wideWorld" title="Fit map to screen width">WIDE</button>
+            <button id="fitWorld" title="Centre and fit the whole world">FIT</button>
+        </div>
+        <a id="mapCredit" href="24SPY-LICENSE.md" target="_blank" rel="noopener">Map: 24SPY / Tiago Murteira</a>
+    </div>
+
+    <dialog id="pilotVerifyDialog" class="barDialog" aria-label="Verify Roblox">
+        <p>Verify Roblox</p>
+        <label>Roblox user ID <input id="pilotUserId" inputmode="numeric" maxlength="15"></label>
+        <button id="makePilotCode">Generate code</button>
+        <p>Paste this code on its own line in your public Roblox profile bio.</p>
+        <input id="pilotCode" readonly aria-label="Verification code">
+        <p id="pilotStatus" role="status"></p>
+        <button id="checkPilotCode">Verify</button>
+        <button id="closePilotVerify">Close</button>
+    </dialog>
+    <section class="console" aria-label="Local chat">
+        <div id="grip" title="Drag to resize chat"></div>
+        <div id="chatTabs" aria-label="Conversations"></div>
+        <form class="compose">
+            <button type="button" id="pilotVerifyOpen" hidden>VERIFY ROBLOX</button>
+            <select id="recipient" aria-label="Message recipient" title="Private messages are available to other stations on this Euro24 server"><option value="">LOCAL</option></select>
+            <input id="chatInput" aria-label="Message" maxlength="500" placeholder="Local note or /help" autocomplete="off" spellcheck="false">
+            <button id="postChat">POST</button>
+            <button type="button" id="soundToggle" aria-pressed="true" title="Private message notification sound">SOUND ON</button>
+        </form>
+        <div id="chatLog" role="log" aria-label="Chat history" tabindex="0"></div>
+        <footer>
+            <div class="filters" aria-label="Filter messages" role="group">
+                <button data-filter="all" aria-pressed="true">ALL</button>
+                <button data-filter="local" aria-pressed="false">LOCAL</button>
+                <button id="privateFilter" data-filter="private" aria-pressed="false">PM</button>
+                <button data-filter="system" aria-pressed="false">SYSTEM</button>
+            </div>
+            <input type="search" id="search" aria-label="Find messages" placeholder="Find...">
+            <button id="latest" hidden>Latest</button>
+            <span id="coordinates">X: -- | Y: --</span>
+        </footer>
+    </section>
+
+<script>
+let chatSession, sendChatFrame;
+let messageId = 0;
+const pendingMessages = new Map();
+// Only use explicit ATIS assignments, never infer an active runway from wind.
+function atisRunways(report) {
+    const text = (report?.lines?.join("\n") || report?.content || "").toUpperCase();
+    const assignments = {DEP:[], ARR:[]};
+    for (const match of text.matchAll(/\b(DEP|ARR)(?:ARTURES?|IVALS?)?\s+(?:RWYS?|RUNWAYS?)\s*:?\s*([0-9][0-9LCR ,/]*)(?=\s*(?:DEP|ARR|$))/gm)) {
+        const mode = match[1];
+        for (const token of match[2].split(/[ ,/]+/).filter(Boolean)) {
+            if (!/^(?:0?[1-9]|[12]\d|3[0-6])[LCR]?$/.test(token)) continue;
+            const number = token.replace(/^([1-9])(?=[LCR]?$)/,"0$1");
+            if (!assignments[mode].includes(number)) assignments[mode].push(number);
+        }
+    }
+    return assignments;
+}
+let syncRunwayReports;
+(() => {
+    const byId = id => document.getElementById(id);
+    const input = byId("chatInput");
+    const log = byId("chatLog");
+    const search = byId("search");
+    const latest = byId("latest");
+    const menu = byId("menu");
+    const filters = document.querySelectorAll("[data-filter]");
+    const utc = () => new Date().toISOString().slice(11, 19);
+    const tick = () => byId("clock").textContent = utc() + "Z";
+    tick();
+    setInterval(tick, 1000);
+
+    let channel = "all";
+    let conversation = "";
+    const atBottom = () => log.scrollHeight - log.scrollTop - log.clientHeight < 3;
+    function scrollEnd() {
+        log.scrollTop = log.scrollHeight;
+        latest.hidden = true;
+    }
+    latest.onclick = scrollEnd;
+    log.onscroll = () => latest.hidden = atBottom();
+
+    function matches(row) {
+        return (channel === "all" || row.className === channel) &&
+            (!conversation || row.dataset.peer === conversation) &&
+            row.textContent.toLowerCase().includes(search.value.trim().toLowerCase());
+    }
+    function filter(value) {
+        channel = value;
+        conversation = "";
+        for (const tab of byId("chatTabs").children) tab.setAttribute("aria-pressed","false");
+        filters.forEach(button => button.setAttribute("aria-pressed", button.dataset.filter === value));
+        for (const row of log.children) row.hidden = !matches(row);
+        scrollEnd();
+    }
+    filters.forEach(button => button.onclick = () => filter(button.dataset.filter));
+    search.oninput = () => filter(channel);
+
+    function post(type, message, label, reply, peer) {
+        const follow = atBottom();
+        const row = document.createElement("div");
+        row.className = type;
+        if (peer) row.dataset.peer = peer;
+        const stamp = document.createElement("time");
+        stamp.textContent = "[" + utc() + "] ";
+        const sender = document.createElement("b");
+        sender.textContent = label || (type === "local" ? "me: " : "system: ");
+        if (reply) {
+            const button = document.createElement("button");
+            button.textContent = sender.textContent;
+            button.title = "Reply privately";
+            button.onclick = reply;
+            sender.replaceChildren(button);
+        }
+        row.append(stamp, sender, message);
+        row.hidden = !matches(row);
+        log.append(row);
+        if (log.childElementCount > 500) log.firstChild.remove();
+        if (follow || type === "local") scrollEnd();
+        else if (!row.hidden) latest.hidden = false;
+    }
+    const system = message => post("system", message);
+    system("LOCAL stays in this tab. Select an online Euro24 station to send a PM.");
+    const status = byId("connection");
+    let lastStatus = status.textContent;
+    new MutationObserver(() => {
+        if (lastStatus === status.textContent) return;
+        lastStatus = status.textContent;
+        system("Aircraft feed: " + lastStatus);
+    }).observe(status, {childList:true});
+
+    function showHelp() {
+        system("Press Tab to switch between RADAR and GND.");
+        search.value = "";
+        filter("all");
+        system("PMs reach other Euro24 sessions on this server only. Click a sender to reply. /r replies to the last PM.");
+        system("Enter focuses chat or posts. Up/Down recalls messages. Esc returns to radar.");
+        system("Drag the divider to resize. Use /time for UTC or /help for shortcuts.");
+        input.focus();
+    }
+    let history = [];
+    let cursor = 0;
+    let draft = "";
+    input.form.onsubmit = async event => {
+        event.preventDefault();
+        const message = input.value.trim();
+        input.focus();
+        if (!message) return;
+        if (message === "/r") {
+            input.value = "";
+            return choosePeer(lastSender);
+        }
+        if (recipient.value && !["/help","/time"].includes(message)) {
+            await sendPrivate(message);
+            return;
+        }
+        if (history.at(-1) !== message) history.push(message);
+        if (history.length > 100) history.shift();
+        cursor = history.length;
+        input.value = draft = search.value = "";
+        if (message === "/help") return showHelp();
+        if (message === "/time") {
+            filter("all");
+            system(utc() + " UTC");
+            return;
+        }
+        filter(channel === "local" ? "local" : "all");
+        post("local", message);
+    };
+    input.onkeydown = event => {
+        if (event.isComposing || !["ArrowUp","ArrowDown"].includes(event.key)) return;
+        event.preventDefault();
+        if (cursor === history.length) draft = input.value;
+        cursor = Math.max(0, Math.min(history.length, cursor + (event.key === "ArrowUp" ? -1 : 1)));
+        input.value = history[cursor] ?? draft;
+    };
+
+    const recipient = byId("recipient");
+    const sound = byId("soundToggle");
+    const privateFilter = byId("privateFilter");
+    const localHistory = history;
+    const chatDrafts = new Map();
+    const tabs = byId("chatTabs");
+    const conversations = new Map();
+    function openConversation(key, label, incoming = false) {
+        let button = conversations.get(key);
+        if (!button) {
+            button = document.createElement("button");
+            button.textContent = label;
+            button.title = "Double-click to close";
+            button.setAttribute("aria-pressed","false");
+            button.onclick = () => {
+                if (peers.some(p => p.id === key)) choosePeer(key);
+                search.value = "";
+                filter("private");
+                conversation = key;
+                for (const row of log.children) row.hidden = !matches(row);
+                for (const tab of tabs.children) tab.setAttribute("aria-pressed",String(tab === button));
+                button.classList.remove("newMessage");
+                scrollEnd();
+            };
+            button.ondblclick = () => {
+                conversations.delete(key);
+                button.remove();
+                if (target === key) choosePeer("");
+                filter("all");
+            };
+            conversations.set(key,button);
+            tabs.append(button);
+        }
+        if (incoming && (conversation !== key || document.hidden)) button.classList.add("newMessage");
+        return button;
+    }
+    let identity, peers = [], lastSender, target = "", unread = 0, audio;
+    let muted = false;
+    try { muted = localStorage.getItem("euro24Muted") === "yes"; } catch {}
+    function soundLabel() {
+        sound.textContent = muted ? "MUTED" : "SOUND ON";
+        sound.setAttribute("aria-pressed", String(!muted));
+    }
+    function enableAudio() {
+        if (muted || !window.AudioContext) return;
+        audio ??= new AudioContext();
+        if (audio.state === "suspended") audio.resume().catch(() => {});
+    }
+    function chime() {
+        if (muted || !audio) return;
+        [740, 988].forEach((hz,i) => {
+            const start = audio.currentTime + 0.13*i;
+            const tone = audio.createOscillator(), gain = audio.createGain();
+            tone.frequency.value = hz;
+            gain.gain.setValueAtTime(0,start);
+            gain.gain.linearRampToValueAtTime(0.09,start+0.009);
+            gain.gain.exponentialRampToValueAtTime(0.0001,start+0.22);
+            tone.connect(gain).connect(audio.destination);
+            tone.start(start);
+            tone.stop(start+0.23);
+        });
+    }
+    soundLabel();
+    document.addEventListener("pointerdown",enableAudio);
+    document.addEventListener("keydown",enableAudio);
+    sound.onclick = () => {
+        muted = !muted;
+        soundLabel();
+        try { localStorage.setItem("euro24Muted",muted ? "yes" : "no"); } catch {}
+        if (!muted) { enableAudio(); chime(); }
+    };
+    function badge(n) {
+        unread = n;
+        privateFilter.textContent = n ? "PM (" + n + ")" : "PM";
+        privateFilter.classList.toggle("unread",!!n);
+    }
+    privateFilter.addEventListener("click", () => { search.value = ""; filter("private"); badge(0); });
+    function notice(text) {
+        search.value = "";
+        filter("all");
+        system(text);
+    }
+    function choosePeer(key) {
+        if (key !== "" && !peers.some(p=>p.id === key)) return notice("Station offline. Choose an available Euro24 recipient.");
+        chatDrafts.set(target,input.value);
+        recipient.value = target = key;
+        input.value = chatDrafts.get(key) || "";
+        history = key ? [] : localHistory;
+        cursor = history.length;
+        draft = "";
+        recipient.classList.toggle("direct", !!key);
+        byId("postChat").textContent = key ? "SEND" : "POST";
+        input.placeholder = key ? "Private message to " + recipient.selectedOptions[0].textContent : "Local note or /help";
+        input.focus();
+    }
+    recipient.onchange = () => choosePeer(recipient.value);
+    function roster(list) {
+        const previous = recipient.selectedOptions[0]?.textContent;
+        peers = list.filter(p=>p.id!==identity?.id);
+
+        recipient.replaceChildren(new Option("LOCAL",""));
+        const panel = byId("chatPeers");
+        panel.replaceChildren();
+        const group = document.createElement("optgroup");
+        group.label = "Private · Euro24";
+        if (!peers.length) group.append(new Option("No other stations online","none"));
+        else panel.append("PM ");
+        group.disabled = !peers.length;
+        for (const peer of peers) {
+            const duplicate = list.some(p=>p.id!==peer.id && p.name===peer.name);
+            peer.label = peer.name + (duplicate ? " #" + peer.id.slice(0,4) : "");
+            group.append(new Option(peer.label,peer.id));
+            const btn = document.createElement("button");
+            btn.textContent = peer.label;
+            btn.title = "Message this Euro24 station";
+            btn.onclick = () => choosePeer(peer.id);
+            panel.append(btn);
+        }
+        recipient.append(group);
+        if (target && !peers.some(p=>p.id === target)) {
+            const option = new Option((previous || "Station").replace(" (offline)","")+" (offline)",target);
+            option.disabled = true;
+            recipient.add(option);
+        }
+        recipient.value = target;
+    }
+    async function sendPrivate(message) {
+        const peer = peers.find(p=>p.id===target);
+        if (!identity || !peer) return notice("Recipient offline. Your message was not sent.");
+        const active = identity;
+        const submit = byId("postChat");
+        if (submit.disabled) return;
+        submit.disabled = true;
+        try {
+            const ok = await sendChatFrame(peer.id,message);
+            if (identity !== active) return;
+            if (!ok) return notice("PM not sent. Recipient unavailable.");
+            if (target === peer.id && input.value.trim() === message) input.value = "";
+            if (chatDrafts.get(peer.id)?.trim() === message) chatDrafts.delete(peer.id);
+            search.value = "";
+            filter("private");
+            post("private",message,"To " + peer.label + ": ",null,peer.id);
+            openConversation(peer.id,peer.label).click();
+            scrollEnd();
+        } catch {
+            if (identity === active) notice("PM delivery unconfirmed. Your draft was kept.");
+        } finally { submit.disabled = false; }
+    }
+    chatSession = {
+        reset() {
+            if (target) {
+                choosePeer("");
+                input.blur();
+            }
+            chatDrafts.clear();
+            conversations.clear();
+            tabs.replaceChildren();
+            identity = lastSender = null;
+            roster([]);
+            for (const row of log.querySelectorAll(".private")) row.remove();
+            badge(0);
+            if (channel === "private") filter("all");
+        },
+        offline() { identity = null; roster([]); },
+        ready(data) { identity = data; },
+        roster,
+        receive(data) {
+            lastSender = data.from;
+            const name = peers.find(p=>p.id === data.from)?.label || data.name;
+            const key = data.local ? "local-atc" : data.from;
+            const seen = !document.hidden && atBottom() && !search.value &&
+                (!conversation || conversation === key) && ["all","private"].includes(channel);
+            post("private",data.text,(data.local ? "Local ATC / " : "From ") + name + ": ",() => choosePeer(data.from),key);
+            openConversation(key,data.local ? "Local ATC" : name,true);
+            if (!seen) badge(unread+1);
+            chime();
+        }
+    };
+    const runwayButton = byId("runwayButton");
+    const runways = byId("runways");
+    const rows = runways.querySelector("tbody");
+    const activeOnly = byId("activeOnly");
+    const addRow = byId("addRunway");
+    const modes = ["DEP", "ARR"];
+    const findRunway = byId("findRunway");
+    // PTFS ground charts and 24SPY runway pairs. Barra uses the 24data ATIS suffixes.
+    function airport(name, numbers) {
+        return {name, DEP:false, ARR:false, ends:numbers.map(number => ({number, DEP:false, ARR:false}))};
+    }
+    let saved = {
+        IBAR: airport("Barra", ["06L","06C","06R","24L","24C","24R"]),
+        IBLT: airport("Boltic", ["01","19"]),
+        IBRD: airport("Bird Island", ["08","26"]),
+        IBTH: airport("Saint Barthélemy", ["09","27"]),
+        IDCS: airport("Saba", ["07","25"]),
+        IGAR: airport("Garry", ["04","22"]),
+        IHEN: airport("Henstridge", ["17","35"]),
+        IIAB: airport("McConnell", ["09L","09R","27L","27R"]),
+        IJAF: airport("Al Najaf", ["07","25"]),
+        IKFL: airport("Keflavik", ["07","16","25","34"]),
+        ILAR: airport("Larnaca", ["06","24"]),
+        ILKL: airport("Lukla", ["09","27"]),
+        IMLR: airport("Mellor Intl", ["07","25"]),
+        IPAP: airport("Paphos", ["17","35"]),
+        IPPH: airport("Perth", ["11","15","29","33"]),
+        IRFD: airport("Greater Rockford", ["07L","07C","07R","25L","25C","25R"]),
+        ISAU: airport("Sauthemptona", ["08","26"]),
+        ISCM: airport("Scampton", ["13","31"]),
+        ISKP: airport("Skopelos", ["05","23"]),
+        ITEY: airport("Pingeyri", ["13","31"]),
+        ITKO: airport("Tokyo", ["02","13","20","31"]),
+        ITRC: airport("Training Centre", ["18","36"]),
+        IUFO: airport("UFO Base", ["08","26"]),
+        IZOL: airport("Izolirani", ["10","28"])
+    };
+    let draftAirports;
+    let follow = true;
+    let controlled = [];
+    let reports = new Map();
+    const auto = byId("followAtis");
+    // Keep the manual configuration separate so changing stations removes old ATIS selections.
+    function applyReports(fields) {
+        for (const code of controlled) {
+            const field = fields[code];
+            if (!field) continue;
+            const assigned = reports.get(code);
+            for (const mode of modes) {
+                for (const end of field.ends) end[mode] = assigned?.[mode].includes(end.number) ?? false;
+                field[mode] = field.ends.some(end => end[mode]);
+            }
+        }
+    }
+    function effectiveFields() {
+        const result = structuredClone(saved);
+        if (follow) applyReports(result);
+        return result;
+    }
+    function showAutoStatus() {
+        byId("autoRunways").hidden = !controlled.length;
+        const available = controlled.filter(code => {
+            const assignment = reports.get(code);
+            return assignment && modes.some(mode => assignment[mode].length);
+        });
+        byId("autoStatus").textContent = !auto.checked ? "Manual selection" :
+            !available.length ? "Waiting for runway assignments" :
+            controlled.length > 1 ? available.length + " airports reporting" :
+            controlled[0] + "  " + modes.map(mode => mode + " " +
+                (reports.get(controlled[0])[mode].join("/") || "--")).join("  ");
+    }
+    syncRunwayReports = (codes, data, reset = false) => {
+        controlled = codes;
+        if (reset) follow = true;
+        reports = new Map((data || []).map(report => [report.airport, atisRunways(report)]));
+        updateRunwayButton();
+        if (runways.open) {
+            if (auto.checked) applyReports(draftAirports);
+            showAutoStatus();
+            refreshRows();
+        }
+    };
+    auto.onchange = () => {
+        if (auto.checked) applyReports(draftAirports);
+        showAutoStatus();
+        refreshRows();
+    };
+    function refreshRows() {
+        const query = findRunway.value.trim().toUpperCase();
+        const visible = new Set();
+        let ends = 0;
+        for (const tr of rows.rows) {
+            const field = draftAirports[tr.dataset.code];
+            tr.hidden = (activeOnly.checked && !field.DEP && !field.ARR) ||
+                !tr.cells[0].textContent.toUpperCase().includes(query);
+            if (!tr.hidden) {
+                visible.add(tr.dataset.code);
+                ends++;
+            }
+            for (const box of tr.querySelectorAll("input")) {
+                const item = box.dataset.scope === "airport" ? field : field.ends[tr.dataset.index];
+                box.checked = item[box.value];
+            }
+        }
+        byId("runwayTotals").textContent = visible.size + " APT / " + ends + " ENDS";
+        byId("noRunways").hidden = ends > 0;
+        byId("noRunways").textContent = activeOnly.checked ?
+            "No active airports match. Uncheck the filter to show all." : "No matching airports.";
+    }
+    function renderRows() {
+        rows.replaceChildren();
+        const selected = runwayButton.dataset.airport;
+        const priority = ({IGRV:"IKFL", ITRN:"ITRC"})[selected] || selected;
+        const ordered = Object.keys(draftAirports).sort((a,b) =>
+            Number(b === priority) - Number(a === priority) || a.localeCompare(b));
+        for (const code of ordered) {
+            const field = draftAirports[code];
+            field.ends.forEach((end, index) => {
+                const tr = rows.insertRow();
+                tr.dataset.code = code;
+                tr.dataset.index = index;
+                tr.insertCell().textContent = code + " " + field.name;
+                for (const scope of ["airport", "runway"]) {
+                    if (scope === "runway") tr.insertCell().textContent = end.number;
+                    for (const mode of modes) {
+                        const box = document.createElement("input");
+                        box.type = "checkbox";
+                        box.dataset.scope = scope;
+                        box.value = mode;
+                        box.title = [code, scope === "airport" ? "airport" : end.number, mode].join(" ");
+                        box.setAttribute("aria-label", box.title);
+                        box.onchange = () => {
+                            if (controlled.includes(code)) {
+                                auto.checked = false;
+                                showAutoStatus();
+                            }
+                            if (scope === "airport") {
+                                field[mode] = box.checked;
+                                for (const other of field.ends) other[mode] = box.checked;
+                            } else {
+                                end[mode] = box.checked;
+                                field[mode] = field.ends.some(other => other[mode]);
+                            }
+                            refreshRows();
+                        };
+                        tr.insertCell().append(box);
+                    }
+                }
+            });
+        }
+        refreshRows();
+    }
+    runwayButton.onclick = () => {
+        menu.open = false;
+        draftAirports = effectiveFields();
+        auto.checked = follow;
+        showAutoStatus();
+        findRunway.value = "";
+        activeOnly.checked = false;
+        addRow.reset();
+        renderRows();
+        runways.showModal();
+        byId("runwayGrid").scrollTop = 0;
+        findRunway.focus();
+    };
+    findRunway.oninput = () => {
+        refreshRows();
+        byId("runwayGrid").scrollTop = 0;
+    };
+    activeOnly.onchange = refreshRows;
+    addRow.onsubmit = event => {
+        event.preventDefault();
+        findRunway.value = "";
+        const code = addRow.elements.icao.value.toUpperCase();
+        const number = addRow.elements.rwy.value.toUpperCase().replace(/^([1-9])(?=[LCR]?$)/, "0$1");
+        const field = draftAirports[code] ??= airport("", []);
+        if (!field.ends.some(end => end.number === number)) {
+            field.ends.push({number, DEP:false, ARR:false});
+            if (controlled.includes(code)) {
+                auto.checked = false;
+                showAutoStatus();
+            }
+        }
+        activeOnly.checked = false;
+        renderRows();
+        addRow.reset();
+        rows.querySelector('input[title="' + code + ' ' + number + ' DEP"]').focus();
+    };
+    byId("cancelRunways").onclick = byId("closeRunways").onclick = () => runways.close();
+    byId("clearRunways").onclick = () => {
+        auto.checked = false;
+        showAutoStatus();
+        for (const field of Object.values(draftAirports)) {
+            for (const item of [field, ...field.ends]) item.DEP = item.ARR = false;
+        }
+        activeOnly.checked = false;
+        refreshRows();
+    };
+    function updateRunwayButton() {
+        const summaries = [];
+        for (const [code, field] of Object.entries(effectiveFields())) {
+            if (!field.DEP && !field.ARR) continue;
+            const parts = modes.map(mode => mode + " " +
+                (field.ends.filter(end => end[mode]).map(end => end.number).join(", ") || "--"));
+            summaries.push([code, ...parts].join(" | "));
+        }
+        runwayButton.title = summaries.join("\n") || "Local runway settings";
+        runwayButton.classList.toggle("active", summaries.length > 0);
+        return summaries;
+    }
+    byId("saveRunways").onclick = () => {
+        follow = auto.checked;
+        if (follow) {
+            for (const code of controlled) {
+                if (!saved[code]) continue;
+                const manual = saved[code];
+                for (const end of draftAirports[code].ends) {
+                    if (!manual.ends.some(item => item.number === end.number)) {
+                        manual.ends.push({number:end.number, DEP:false, ARR:false});
+                    }
+                }
+                draftAirports[code] = manual;
+            }
+        }
+        saved = draftAirports;
+        const summaries = updateRunwayButton();
+        system(summaries.join(" / ") || "Local runways cleared.");
+        runways.close();
+    };
+    const panel = document.querySelector(".console");
+    const grip = byId("grip");
+    function setHeight(height) {
+        document.body.style.setProperty("--console-height", "min(" + Math.max(86, height) + "px, 70dvh)");
+        byId("sizeButton").innerHTML = panel.offsetHeight > 155 ? "CHAT<br>-" : "CHAT<br>+";
+        resizeMap();
+        scrollEnd();
+    }
+    grip.onpointerdown = event => grip.setPointerCapture(event.pointerId);
+    grip.onpointermove = event => {
+        if (grip.hasPointerCapture(event.pointerId)) setHeight(innerHeight - event.clientY);
+    };
+    byId("sizeButton").onclick = byId("resizeChat").onclick = () =>
+        setHeight(panel.offsetHeight > 155 ? 116 : 300);
+    byId("resetView").onclick = () => {
+        widthMode = false;
+        zoom = 1;
+        x = y = 0;
+        resizeMap();
+    };
+    byId("focusChat").onclick = () => input.focus();
+    byId("help").onclick = showHelp;
+    document.addEventListener("click", event => {
+        if (!menu.contains(event.target) || event.target.closest("button")) menu.open = false;
+    });
+    document.addEventListener("keydown", event => {
+        if (event.isComposing) return;
+        if (event.key === "Escape") {
+            menu.open = false;
+            document.activeElement.blur();
+        }
+        if (event.key === "Enter" && event.target === document.body) {
+            event.preventDefault();
+            input.focus();
+        }
+    });
+})();
+</script>
+<script>
+
+// =====================================
+// MAP SETUP
+// =====================================
+
+const map = document.getElementById("map");
+const img = document.getElementById("mapImg");
+const mapContent = document.getElementById("mapContent");
+const coordinates = document.getElementById("coordinates");
+
+let widthMode = true;
+let zoom = 1;
+let fitScale = 1;
+
+let x = 0;
+let y = 0;
+
+
+
+let imageWidth = 0;
+let imageHeight = 0;
+
+
+function initialiseMap() {
+
+    imageWidth = 1200;
+    imageHeight = 1200;
+
+    mapContent.style.width = imageWidth + "px";
+    mapContent.style.height = imageHeight + "px";
+
+    resizeMap();
+
+}
+
+
+function resizeMap() {
+
+    if (!imageWidth || !imageHeight) return;
+
+    const previousScale = fitScale * zoom;
+    fitScale = Math.min(
+        map.clientWidth / imageWidth,
+        map.clientHeight / imageHeight
+    );
+    // Fill the viewport horizontally without stretching airport geometry.
+    if (widthMode) zoom = map.clientWidth / (imageWidth * fitScale);
+    x *= fitScale * zoom / previousScale;
+    y *= fitScale * zoom / previousScale;
+
+    updateMap();
+
+}
+
+
+// =====================================
+// UPDATE MAP AND AIRCRAFT SCALE
+// =====================================
+
+function updateMap() {
+
+    const scale = fitScale * zoom;
+
+    // Constrain the centre in world units so resizing preserves the view.
+    const limitX = imageWidth * scale / 2;
+    const limitY = imageHeight * scale / 2;
+    x = Math.max(-limitX, Math.min(limitX, x));
+    y = Math.max(-limitY, Math.min(limitY, y));
+    mapContent.style.transform =
+        `translate(-50%, -50%) translate(${x}px, ${y}px) scale(${scale})`;
+
+
+    // Counter-scale aircraft markers.
+    // This prevents icons and labels growing with map zoom.
+
+    mapContent.style.setProperty("--chartLabel", scale >= 4 ? "none" : "block");
+    const markerScale = 1 / scale;
+    mapContent.style.setProperty("--counter", markerScale);
+    mapContent.style.setProperty("--secondary", scale >= 0.95 ? "block" : "none");
+
+
+
+}
+
+
+// Airport artwork is registered to runway ends in native 14000px map coordinates.
+// Each rectangle includes the transparent margins in the original SVG.
+const charts = {
+    ILAR: [9560.8, 10562.9, 336.5, 210.3125],
+    // Align ITKO's stand lead-ins along the 13/31 axis without moving radar returns.
+    ITKO: [5478.5, 2444.5, 1286.4, 804],
+    IZOL: [12130, 6921, 801.6, 501],
+    IBTH: [7753, 6135.7, 132, 82.5]
+};
+const groundCharts = document.getElementById("groundCharts");
+for (const [code, bounds] of Object.entries(charts)) {
+    const chart = document.createElementNS("http://www.w3.org/2000/svg", "image");
+    chart.setAttribute("href", "IMAGES/" + code + ".svg");
+    ["x", "y", "width", "height"].forEach((key, i) => chart.setAttribute(key, bounds[i]));
+    groundCharts.append(chart);
+}
+img.addEventListener("load", initialiseMap);
+img.src = "ATC24Map.png";
+// 24SPY airport positions are in a 1200 x 1200 reference frame.
+const sites = {
+    IRFD:[578.83,793.29], IPPH:[796,362], IZOL:[1074,611], ITKO:[528,242],
+    ILAR:[832,913], IGRV:[162,546], IBTH:[670,529], ISAU:[131,863],
+    IPAP:[940.43,931.13], IMLR:[407.90,729.67], IDCS:[560.17,109.67],
+    IGAR:[441.05,822.40], IIAB:[849,996], ISCM:[988,525], IBLT:[493.87,757.33],
+    ILKL:[842.44,404.50], ITRN:[589.33,892], IJAF:[1087.76,576.64],
+    IHEN:[788.62,1004.13], IBAR:[897.02,973.33], ISKP:[875.06,712.72]
+};
+for (const [code, [east, south]] of Object.entries(sites)) {
+    const label = document.createElement("span");
+    label.textContent = code;
+    label.style.left = east + "px";
+    label.style.top = south + "px";
+    label.classList.toggle("available", !!charts[code]);
+    label.classList.toggle("secondary", !["IRFD","IPPH","IZOL","ITKO","ILAR","IGRV","IBTH","ISAU","IMLR","ISKP"].includes(code));
+    document.getElementById("airports").append(label);
+}
+window.addEventListener("resize", resizeMap);
+
+
+// =====================================
+// ZOOM
+// =====================================
+
+// Zoom around a fixed screen point, allowing a pinch to move its midpoint.
+function zoomAt(factor, px = 0, py = 0, dx = 0, dy = 0) {
+    if (!imageWidth) return;
+    widthMode = false;
+    const next = Math.max(1, Math.min(200, zoom * factor));
+    const ratio = next / zoom;
+    x = px + dx + (x - px) * ratio;
+    y = py + dy + (y - py) * ratio;
+    if (next === 1 && factor < 1) x = y = 0;
+    zoom = next;
+    updateMap();
+}
+
+document.getElementById("zoomIn").onclick = () => zoomAt(1.6);
+document.getElementById("zoomOut").onclick = () => zoomAt(1 / 1.6);
+document.getElementById("wideWorld").onclick = () => {
+    widthMode = true;
+    x = y = 0;
+    resizeMap();
+};
+document.getElementById("fitWorld").onclick = () => document.getElementById("resetView").click();
+
+function relativePoint(event) {
+    const rect = map.getBoundingClientRect();
+    return {x: event.clientX - rect.left - rect.width / 2,
+            y: event.clientY - rect.top - rect.height / 2};
+}
+map.addEventListener("wheel", event => {
+    event.preventDefault();
+    const point = relativePoint(event);
+    const unit = event.deltaMode === 1 ? 32 : event.deltaMode === 2 ? 300 : 1;
+    const delta = Math.min(240, Math.max(-240, event.deltaY * unit));
+    zoomAt(Math.exp(-delta * (event.ctrlKey ? 0.012 : 0.0035)), point.x, point.y);
+}, {passive:false});
+
+map.addEventListener("dblclick", event => {
+    if (event.target.closest("button,a,.aircraftMarker")) return;
+    const point = relativePoint(event);
+    zoomAt(event.shiftKey ? 0.5 : 2, point.x, point.y);
+});
+
+const pointers = new Map();
+map.addEventListener("pointerdown", event => {
+    if (event.target.closest("button,a,.aircraftMarker") || pointers.size >= 2) return;
+    event.preventDefault();
+    map.setPointerCapture(event.pointerId);
+    pointers.set(event.pointerId, relativePoint(event));
+});
+for (const type of ["pointerup","pointercancel","lostpointercapture"]) {
+    map.addEventListener(type, event => pointers.delete(event.pointerId));
+}
+map.addEventListener("pointermove", e => {
+    const prev = pointers.get(e.pointerId);
+    if (prev) {
+        const point = relativePoint(e);
+        const dx = point.x - prev.x;
+        const dy = point.y - prev.y;
+        pointers.set(e.pointerId, point);
+        if (pointers.size === 1) {
+            x += dx;
+            y += dy;
+            updateMap();
+        } else {
+            const other = [...pointers.values()].find(p => p !== point);
+            const distance = p => Math.max(1, Math.hypot(p.x - other.x, p.y - other.y));
+            zoomAt(distance(point) / distance(prev), (prev.x + other.x) / 2,
+                (prev.y + other.y) / 2, dx / 2, dy / 2);
+        }
+    }
+
+    if (!imageWidth || !imageHeight) return;
+
+    const rect = map.getBoundingClientRect();
+
+    const mouseX = e.clientX - rect.left;
+    const mouseY = e.clientY - rect.top;
+
+    const scale = fitScale * zoom;
+
+    const imageX =
+        (mouseX - map.clientWidth / 2 - x) / scale
+        + imageWidth / 2;
+
+    const imageY =
+        (mouseY - map.clientHeight / 2 - y) / scale
+        + imageHeight / 2;
+
+    if (
+        mouseX >= 0 && mouseX <= map.clientWidth &&
+        mouseY >= 0 && mouseY <= map.clientHeight &&
+        imageX >= 0 && imageX <= imageWidth &&
+        imageY >= 0 && imageY <= imageHeight
+    ) {
+
+        coordinates.textContent =
+            `X: ${Math.round(imageX)} | Y: ${Math.round(imageY)}`;
+
+    } else {
+
+        coordinates.textContent = "X: -- | Y: --";
+
+    }
+
+});
+
+
+map.addEventListener("contextmenu", e => e.preventDefault());
+
+
+// =====================================
+// AIRCRAFT TYPE IMAGES
+// =====================================
+
+const types = {
+
+    // Add your aircraft types and image paths here.
+
+    // Examples:
+    // "Blimp": "aircraft/blimp.png",
+    // "A320": "aircraft/a320.png",
+    // "Boeing 737": "aircraft/b737.png",
+    // "AH-6": "aircraft/ah6.png",
+
+};
+
+const fileLocation = "data:image/svg+xml," + encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#9affba" d="M12 1L14 10L23 16V18L14 15L13 20L16 22V23L12 22L8 23V22L11 20L10 15L1 18V16L10 10Z"/></svg>'
+);
+
+
+// =====================================
+// AIRCRAFT
+// =====================================
+
+const aircraftLayer = document.getElementById("aircraftLayer");
+const connection = document.getElementById("connection");
+
+const aircraftMarkers = new Map();
+
+let aircraftData = {};
+
+
+
+// =====================================
+// UPDATE AIRCRAFT
+// =====================================
+
+// Measured from 24data ground samples against the rendered airport drawings.
+// Offsets and radii use the map's 1200-unit coordinate system, before zoom.
+const airportCalibration = [
+    {code: "ILAR", east: 1.15, south: 0.30, radius: 22},
+    {code: "ITKO", east: -0.85, south: 1.27, radius: 34},
+    {code: "IBTH", east: 1.60, south: 1.90, radius: 12},
+    {code: "IRFD", east: 1.60, south: 1.90, radius: 24}
+];
+
+function projectAircraft(position) {
+    const east = 609 + position.x / 96;
+    const south = 574 + position.y / 96;
+    for (const fix of airportCalibration) {
+        const [cx, cy] = sites[fix.code];
+        const distance = Math.hypot(east - cx, south - cy);
+        // Keep the entire field rigid and taper through the next 24 map units.
+        if (distance >= fix.radius + 24) continue;
+        const t = Math.max(0, (distance - fix.radius) / 24);
+        const weight = 1 - t * t * (3 - 2 * t);
+        return {x: east + fix.east * weight, y: south + fix.south * weight};
+    }
+    return {x: east, y: south};
+}
+
+function updateAircraft() {
+
+    if (!aircraftData || typeof aircraftData !== "object") {
+        return;
+    }
+
+    const currentCallsigns = new Set();
+
+    let invalidCount = 0;
+
+
+    for (const [callsign, aircraft] of Object.entries(aircraftData)) {
+
+        if (
+            !aircraft ||
+            !aircraft.position ||
+            typeof aircraft.position.x !== "number" ||
+            typeof aircraft.position.y !== "number" ||
+            !Number.isFinite(aircraft.position.x) ||
+            !Number.isFinite(aircraft.position.y)
+        ) {
+
+            console.warn(
+                "Invalid aircraft position:",
+                callsign,
+                aircraft
+            );
+
+            invalidCount++;
+
+            continue;
+
+        }
+
+
+        currentCallsigns.add(callsign);
+
+        let marker = aircraftMarkers.get(callsign);
+
+
+        if (!marker) {
+
+            marker = document.createElement("div");
+
+            marker.className = "aircraftMarker";
+            marker.dataset.callsign = callsign;
+            marker.title = "Open flight strip: " + callsign;
+
+            marker.innerHTML = `
+                <div class="aircraftIcon">
+                    <img class="aircraftImage">
+                </div>
+
+                <div class="aircraftLabel"></div>
+            `;
+
+            aircraftLayer.appendChild(marker);
+
+            aircraftMarkers.set(callsign, marker);
+
+        }
+
+
+        const point = projectAircraft(aircraft.position);
+        marker.style.left = point.x + "px";
+        marker.style.top = point.y + "px";
+
+
+        // Aircraft image
+
+        const image = marker.querySelector(".aircraftImage");
+
+        const aircraftType = aircraft.aircraftType;
+
+        const desiredImage = Object.hasOwn(types, aircraftType) ? types[aircraftType] : fileLocation;
+
+        if (image.dataset.currentImage !== desiredImage) {
+
+            image.dataset.currentImage = desiredImage;
+
+            image.onerror = () => {
+
+                image.onerror = null;
+                image.dataset.currentImage = fileLocation;
+                image.src = fileLocation;
+
+            };
+
+            image.src = desiredImage;
+
+        }
+
+
+        // Aircraft rotation
+
+        const icon = marker.querySelector(".aircraftIcon");
+
+        icon.style.transform =
+            `rotate(${Number(aircraft.heading) || 0}deg)`;
+
+
+        // Emergency styling
+
+        icon.classList.toggle(
+            "emergency",
+            aircraft.isEmergencyOccuring === true
+        );
+
+
+        // Aircraft information
+
+        const altitude = aircraft.altitude ?? "?";
+
+        const speed =
+            aircraft.groundSpeed ??
+            aircraft.speed ??
+            "?";
+
+
+        marker.querySelector(".aircraftLabel").textContent =
+            `${callsign} | ${altitude} FT | ${Number.isFinite(speed) ? Math.round(speed) : "?"} KTS`;
+
+    }
+
+
+    // Remove disappeared aircraft
+
+    for (const [callsign, marker] of aircraftMarkers) {
+
+        if (!currentCallsigns.has(callsign)) {
+
+            marker.remove();
+
+            aircraftMarkers.delete(callsign);
+
+        }
+
+    }
+
+
+    connection.title =
+        `Received: ${Object.keys(aircraftData).length} | Displayed: ${currentCallsigns.size} | Invalid: ${invalidCount}`;
+
+}
+</script>
+
+<form id="flightStrip" hidden autocomplete="off" aria-label="Local flight strip">
+    <div class="stripFields">
+        <div><strong id="stripCall"></strong><input name="aircraft" aria-label="Aircraft type" placeholder="TYPE"></div>
+        <div><input name="departing" aria-label="Departure" placeholder="ADEP" maxlength="4"><input name="arriving" aria-label="Arrival" placeholder="ADES" maxlength="4"></div>
+        <div><input name="flightrules" aria-label="Flight rules" placeholder="RULES"><input name="flightlevel" aria-label="Flight level" placeholder="FL"></div>
+        <div><input name="route" aria-label="Route" placeholder="ROUTE"><input name="remarks" aria-label="Remarks" placeholder="REMARKS"></div>
+        <div><input name="squawk" aria-label="Local squawk" title="Four digits, 0 to 7" pattern="[0-7]{4}" maxlength="4" placeholder="SQWK"><span id="stripState" role="status"></span></div>
+        <div class="stripActions"><button>Save</button><button type="button" id="restorePlan" title="Restore latest filed plan">Reset</button></div>
+        <button id="closeStrip" type="button" aria-label="Close flight strip">&times;</button>
+    </div>
+    <div id="stripInfo"></div>
+</form>
+<div id="flightLists">
+    <section id="departureList" hidden>
+        <header><strong>DEPARTURE LIST</strong><span id="departureCount"></span>
+            <select id="departureScope" aria-label="departure airports">
+                <option value="all">ALL</option><option value="local">LOCAL</option>
+            </select>
+            <button id="closedeparture" aria-label="Close departure list">&times;</button>
+        </header>
+        <div class="departure-table-wrapper">
+            <table class="departure-table">
+                <thead><tr><th title="Flight plan received, UTC">FILED</th><th>C/S</th><th>ATYP</th><th>ADEP</th><th>ADES</th><th>FR</th><th>FL</th><th>STATUS</th><th>ROUTE</th></tr></thead>
+                <tbody></tbody>
+            </table>
+        </div>
+    </section>
+    <section id="arrivalList" hidden>
+        <header><strong>ARRIVAL LIST</strong><span id="arrivalCount"></span>
+            <select id="arrivalScope" aria-label="arrival airports">
+                <option value="all">ALL</option><option value="local" selected>LOCAL</option>
+            </select>
+            <button id="closearrival" aria-label="Close arrival list">&times;</button>
+        </header>
+        <div class="departure-table-wrapper">
+            <table class="departure-table">
+                <thead><tr><th title="Flight plan received, UTC">FILED</th><th>C/S</th><th>ATYP</th><th>ADEP</th><th>ADES</th><th>FR</th><th>FL</th><th>STATUS</th><th>ROUTE</th></tr></thead>
+                <tbody></tbody>
+            </table>
+        </div>
+    </section>
+</div>
+<aside id="scopeLists" aria-label="Stations and weather">
+    <details open>
+        <summary>Station List</summary>
+        <div id="stationFilters">
+            <button id="stationAll" aria-pressed="true" title="All staffed positions">A</button>
+            <button id="stationGround" aria-pressed="false" title="Ground controllers only">G</button>
+            <span id="stationSmart" title="Local FIR stations first"></span><span id="stationTotal"></span>
+        </div>
+        <div id="chatPeers"></div>
+        <div id="stationRows">Not connected</div>
+    </details>
+    <details open>
+        <summary>METAR List <small>ATIS WX</small></summary>
+        <div id="weatherRows">Not connected</div>
+    </details>
+</aside>
+<script>
+(() => {
+    const id = key => document.getElementById(key);
+    const server = id("serverChoice");
+    const count = id("trafficCount");
+    let source, plans = [], controllers = null, lastUpdate = 0;
+
+    const toolbar = document.querySelector(".strip");
+    toolbar.addEventListener("wheel", event => {
+        if (toolbar.scrollWidth > toolbar.clientWidth && event.deltaY) {
+            event.preventDefault();
+            toolbar.scrollLeft += event.deltaY;
+        }
+    }, {passive:false});
+    id("labels").onclick = () => {
+        const hide = aircraftLayer.classList.toggle("noLabels");
+        id("labels").setAttribute("aria-pressed", String(!hide));
+    };
+    id("wideTop").onclick = () => id("wideWorld").click();
+    id("fitTop").onclick = () => id("fitWorld").click();
+    id("screen").onclick = () => {
+        if (document.fullscreenElement) document.exitFullscreen();
+        else document.documentElement.requestFullscreen().catch(() => id("screen").title = "Use F11 for fullscreen");
+    };
+    if (!document.fullscreenEnabled) id("screen").hidden = true;
+    const connectDialog = id("connectDialog");
+    const callsign = id("callsign");
+    const field = id("groundAirport");
+    const menu = id("menu");
+    const title = id("sessionTitle");
+    let session = null;
+    let ground = false;
+    let radarPose, groundPose;
+    const fir = id("firChoice");
+    const position = id("positionChoice");
+    // 24data station groups. First airport is the ground view for a centre.
+    const regions = {
+        IRCC:["Rockford","IRFD","IMLR","IGAR","IBLT","ITRC"],
+        ICCC:["Cyprus","ILAR","IPAP","IIAB","IHEN","IBAR"],
+        IZCC:["Izolirani","IZOL","IJAF","ISCM"],
+        IOCC:["Orenji","ITKO","IDCS","IBRD"],
+        IPCC:["Perth","IPPH","ILKL"],
+        IBCC:["Saint Barth\u00e9lemy","IBTH","ISKP"],
+        IGCC:["Grindavik","IKFL","ITEY"],
+        ISCC:["Sauthemptona","ISAU"]
+    };
+    // Tower and ground references from 24SPY areas.js. No tuning or position claims.
+    const airports = {
+        IRFD:["Greater Rockford","124.850","121.855"], IMLR:["Mellor","125.650"],
+        IGAR:["Garry","124.275"], IBLT:["Boltic","124.605"], ITRC:["Training Centre"],
+        ILAR:["Larnaca","126.300","119.400"], IPAP:["Paphos","130.625"],
+        IIAB:["McConnell","127.250"], IHEN:["Henstridge","130.250"], IBAR:["Barra","118.080"],
+        IZOL:["Izolirani","125.640","120.900"], IJAF:["Al Najaf","120.200"], ISCM:["Scampton"],
+        ITKO:["Tokyo","132.300","121.625"], IDCS:["Saba","118.250"], IBRD:["Bird Island"],
+        IPPH:["Perth","135.250","121.700"], ILKL:["Lukla","120.150"],
+        IBTH:["Saint Barth\u00e9lemy","128.600"], ISKP:["Skopelos","124.200"],
+        IKFL:["Keflavik",null,null], ITEY:["Pingeyri"], ISAU:["Sauthemptona","127.820"]
+    };
+    const groundCodes = new Set(["IRFD","ILAR","ITKO","IZOL","IPPH","IKFL"]);
+    const aliases = {ITRC:"ITRN", IKFL:"IGRV", ITEY:"IGRV", IBRD:"ITKO"};
+    for (const [code, [name]] of Object.entries(regions)) fir.add(new Option(code+" - "+name,code));
+
+    function selectedStation() {
+        const code = field.value;
+        const role = id("pilotMode").checked ? "PILOT" : id("observer").checked ? "OBS" : position.value;
+        const base = role === "CTR" || code === fir.value ? regions[fir.value][1] : code;
+        const name = role === "CUSTOM" ? callsign.value.trim().toUpperCase() :
+            role === "PILOT" ? "PILOT" : role === "OBS" ? "ATC24" : code + "_" + role;
+        const frequency = role === "CTR" ? (code === "IRCC" ? "124.850" : null) :
+            role === "TWR" ? airports[code]?.[1] : role === "GND" ? airports[code]?.[2] : null;
+        return {name, frequency, region:fir.value, code, role, airport:aliases[base] || base};
+    }
+    function previewStation() {
+        const choice = selectedStation();
+        const custom = choice.role === "CUSTOM";
+        position.disabled = ["OBS","PILOT"].includes(choice.role);
+        callsign.hidden = callsign.labels[0].hidden = !custom;
+        callsign.disabled = !custom;
+        id("stationPreview").textContent = choice.name === "ATC24" ? "ATC24 [OBS]" : choice.name || "Enter callsign";
+        id("stationFreq").textContent = choice.frequency ? choice.frequency + " MHz" : "";
+        id("join").disabled = !choice.name || location.protocol === "file:";
+    }
+    function fillPositions(preferred) {
+        const code = field.value;
+        const roles = code === fir.value ? [["CTR","Center"]] : [["TWR","Tower"]];
+        if (groundCodes.has(code)) roles.push(["GND","Ground"]);
+        roles.push(["CUSTOM","Custom"]);
+        position.replaceChildren(...roles.map(([value,name]) => new Option(name,value)));
+        if (roles.some(([value]) => value === preferred)) position.value = preferred;
+        previewStation();
+    }
+    function fillAirports(preferred, role) {
+        field.replaceChildren(new Option(fir.value + " - Area Control", fir.value));
+        for (const code of regions[fir.value].slice(1)) field.add(new Option(code+" - "+airports[code][0],code));
+        if (preferred && regions[fir.value].includes(preferred)) field.value = preferred;
+        fillPositions(role);
+    }
+    fir.onchange = () => fillAirports();
+    field.onchange = () => fillPositions();
+    position.onchange = previewStation;
+    callsign.oninput = previewStation;
+    id("observer").onchange = () => { if (id("observer").checked) id("pilotMode").checked = false; previewStation(); };
+    id("pilotMode").onchange = () => { if (id("pilotMode").checked) id("observer").checked = false; previewStation(); };
+    function openConnect() {
+        menu.open = false;
+        id("observer").checked = session?.role === "OBS";
+        id("pilotMode").checked = session?.role === "PILOT";
+        fir.value = session?.region || "IRCC";
+        callsign.value = session?.role === "CUSTOM" ? session.name : "";
+        fillAirports(session?.code, session?.role);
+        connectDialog.showModal();
+        fir.focus();
+    }
+    id("menuToggle").onclick = event => {
+        if (!session) {
+            event.preventDefault();
+            openConnect();
+        }
+    };
+    id("changeStation").onclick = openConnect;
+    id("cancelConnect").onclick = () => connectDialog.close();
+    function pose() {
+        const scale = fitScale * zoom;
+        return { zoom, widthMode, east:600-x/scale, south:600-y/scale };
+    }
+    function restore(view) {
+        widthMode = view.widthMode;
+        zoom = widthMode && imageWidth ? map.clientWidth / (imageWidth * fitScale) : view.zoom;
+        x = (600 - view.east) * fitScale * zoom;
+        y = (600 - view.south) * fitScale * zoom;
+        updateMap();
+    }
+    // Visible airport bounds in native 14000px map coordinates, excluding SVG padding.
+    const areas = {
+        ITKO:[6137,2812,550,490], ILAR:[9718,10672,280,190],
+        IZOL:[12530,7130,525,330], IBTH:[7824,6176,124,70]
+    };
+    function airportPose(code, close) {
+        const [cx,cy] = sites[code];
+        const unit = 14000 / 1200;
+        const [east,south,w,h] = areas[code] || [cx*unit, cy*unit, 430, 360];
+        const scale = Math.min(map.clientWidth/w, map.clientHeight/h) * unit * 0.9;
+        return {east:east/unit, south:south/unit, zoom:close ? Math.min(200,scale/fitScale) : 5, widthMode:false};
+    }
+    function viewLabel() {
+        id("viewMode").textContent = ground ? "GND" : "RADAR";
+        id("viewMode").title = ground ? "Tab: return to radar" : "Tab: airport ground view";
+    }
+    img.addEventListener("load", () => {
+        if (session && ground) restore(airportPose(session.airport,true));
+    });
+    function switchView() {
+        if (!session || !imageWidth) return;
+        if (ground) {
+            groundPose = pose();
+            restore(radarPose);
+        } else {
+            radarPose = pose();
+            restore(groundPose || airportPose(session.airport,true));
+        }
+        ground = !ground;
+        viewLabel();
+        document.activeElement.blur();
+    }
+    id("viewMode").onclick = switchView;
+    document.addEventListener("keydown", event => {
+        if (event.key !== "Tab" || !session || event.repeat || event.shiftKey ||
+            event.ctrlKey || event.altKey || event.metaKey || menu.open ||
+            document.querySelector("dialog[open]") || event.target.closest("#flightStrip,input,textarea,select,[contenteditable]")) return;
+        event.preventDefault();
+        switchView();
+    });
+    function worldView() {
+        ground = false;
+        viewLabel();
+    }
+    for (const key of ["resetView","wideWorld"]) id(key).addEventListener("click",worldView);
+    function refreshStation() {
+        id("runwayButton").dataset.airport = session ? (session.code === session.region ? session.airport : session.code) : "";
+        title.textContent = session ? "MENU" : "CONNECT";
+        id("station").textContent = session ? session.name + (session.name === "ATC24" ? " [OBS]" : "") : "ATC24 [OBS]";
+        id("station").setAttribute("aria-label", id("station").textContent);
+        id("viewMode").disabled = !session;
+        viewLabel();
+    }
+    id("connectForm").onsubmit = event => {
+        event.preventDefault();
+        session = selectedStation();
+        syncRunwayReports(["OBS","PILOT"].includes(session.role) ? [] : localCodes(), null, true);
+        ground = !["OBS","PILOT"].includes(session.role);
+        groundPose = null;
+        radarPose = airportPose(session.airport,false);
+        restore(ground ? airportPose(session.airport,true) : radarPose);
+        refreshStation();
+        connectDialog.close();
+        document.activeElement.blur();
+        connect();
+    };
+    id("disconnect").onclick = () => {
+        chatSession.reset();
+        id("pilotVerifyOpen").hidden = true;
+        source?.close();
+        source = null;
+        session = null;
+        closeStrip();
+        edits.clear();
+        drafts.clear();
+        plans = [];
+        showWeather(null);
+        showControllers(null);
+        clearTraffic("OFFLINE");
+        count.removeAttribute("title");
+        id("fitWorld").click();
+        refreshStation();
+    };
+    refreshStation();
+    function status(text, live = false) {
+        if (connection.textContent !== text) connection.textContent = text;
+        connection.style.color = live ? "#91ffae" : "#ffd180";
+    }
+    function clearTraffic(message) {
+        lastUpdate = 0;
+        aircraftData = {};
+        updateAircraft();
+        count.textContent = "-- ACFT";
+        status(message);
+        renderFlights();
+    }
+    const strip = id("flightStrip");
+    const fields = [...strip.querySelectorAll("input")];
+    const edits = new Map(), drafts = new Map();
+    let selected = "";
+    const keyOf = call => server.value + ":" + String(call).trim().toUpperCase();
+    const planKey = p => keyOf(p.realcallsign || p.callsign);
+    function filedPlan() {
+        return plans.find(p => planKey(p) === selected);
+    }
+    function displayPlans() {
+        const merged = new Map(plans.map(p => [planKey(p),p]));
+        for (const [key, edit] of edits) {
+            if (key.startsWith(server.value + ":")) merged.set(key,{...merged.get(key),...edit});
+        }
+        return [...merged.values()];
+    }
+    function highlightStrip() {
+        for (const [call, marker] of aircraftMarkers) {
+            marker.toggleAttribute("data-selected",keyOf(call) === selected || keyOf(filedPlan()?.callsign) === keyOf(call) && !!selected);
+        }
+        for (const row of document.querySelectorAll("#flightLists tr[data-filed]")) {
+            row.toggleAttribute("data-selected",keyOf(row.cells[1].textContent) === selected);
+        }
+    }
+    function fillStrip() {
+        const plan = drafts.get(selected) || edits.get(selected) || filedPlan() || {};
+        const call = plan.realcallsign || plan.callsign || id("stripCall").textContent;
+        const track = aircraftData[call] || aircraftData[plan.callsign];
+        id("stripCall").textContent = call;
+        for (const input of fields) input.value = plan[input.name] ?? (input.name === "aircraft" ? track?.aircraftType || "" : "");
+        id("stripState").textContent = drafts.has(selected) ? "DRAFT" : edits.has(selected) ? "LOCAL" : filedPlan() ? "FILED" : "NO FPL";
+        id("stripInfo").textContent = ["LOCAL EDITS",track?.aircraftType || plan.aircraft,
+            airports[plan.departing]?.[0],airports[plan.arriving]?.[0],plan.robloxName || track?.playerName,
+            !filedPlan() && "No filed plan received"].filter(Boolean).join("  |  ");
+    }
+    function openStrip(call) {
+        const plan = plans.find(p => planKey(p) === keyOf(call) || keyOf(p.callsign) === keyOf(call));
+        selected = plan ? planKey(plan) : keyOf(call);
+        id("stripCall").textContent = call;
+        strip.hidden = false;
+        fillStrip();
+        highlightStrip();
+    }
+    function closeStrip() {
+        selected = "";
+        strip.hidden = true;
+        highlightStrip();
+    }
+    id("closeStrip").onclick = closeStrip;
+    function stripValues() {
+        const original = filedPlan() || edits.get(selected);
+        const plan = {callsign:original?.callsign || id("stripCall").textContent,
+            realcallsign:id("stripCall").textContent, filed:original?.filed || Date.now()};
+        for (const input of fields) plan[input.name] = input.value;
+        return plan;
+    }
+    strip.oninput = () => {
+        drafts.set(selected,stripValues());
+        id("stripState").textContent = "DRAFT";
+    };
+    strip.onsubmit = event => {
+        event.preventDefault();
+        const plan = stripValues();
+        for (const k of ["departing","arriving","flightrules","flightlevel"]) plan[k] = plan[k].trim().toUpperCase();
+        edits.set(selected,plan);
+        drafts.delete(selected);
+        fillStrip();
+        renderFlights();
+    };
+    id("restorePlan").onclick = () => {
+        drafts.delete(selected);
+        edits.delete(selected);
+        fillStrip();
+        renderFlights();
+    };
+    aircraftLayer.addEventListener("click", event => {
+        const marker = event.target.closest(".aircraftMarker");
+        if (marker) openStrip(marker.dataset.callsign);
+    });
+    const lists = ["departure","arrival"];
+    function localCodes() {
+        if (!session) return [];
+        return session.code === session.region ? regions[session.region].slice(1) : [session.code];
+    }
+    function flightStatus(real, filed) {
+        const track = aircraftData[real] || aircraftData[filed];
+        return track?.isOnGround === true ? "GROUND" :
+            track?.isOnGround === false ? "AIRBORNE" : "FILED";
+    }
+    function renderFlights() {
+        const records = displayPlans();
+        const codes = localCodes();
+        for (const kind of lists) {
+            const dep = kind === "departure";
+            const panel = id(kind+"List");
+            const scope = id(kind+"Scope");
+            scope.options[1].textContent = session?.code || "LOCAL";
+            const visible = records.filter(plan => scope.value === "all" ||
+                codes.includes(String(dep ? plan.departing : plan.arriving).trim().toUpperCase()));
+            const total = visible.length + " FPL";
+            id(dep ? "planCount" : "arrivalPlanCount").textContent = total;
+            id(kind+"Count").textContent = total + " / LAST 2H";
+            if (panel.hidden) continue;
+            const body = panel.querySelector("tbody");
+            const fragment = document.createDocumentFragment();
+            for (const plan of visible.sort((a,b) => b.filed - a.filed)) {
+                const callsign = plan.realcallsign || plan.callsign;
+                const state = flightStatus(callsign, plan.callsign);
+                const row = document.createElement("tr");
+                row.dataset.filed = plan.callsign;
+                row.tabIndex = 0;
+                row.title = "Open flight strip";
+                row.toggleAttribute("data-edited",edits.has(planKey(plan)));
+                row.onclick = () => openStrip(callsign);
+                row.onkeydown = e => {
+                    if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        openStrip(callsign);
+                    }
+                };
+                for (const cell of [new Date(plan.filed).toISOString().slice(11,16), callsign,
+                    plan.aircraft, plan.departing, plan.arriving, plan.flightrules,
+                    plan.flightlevel, state, plan.route]) row.insertCell().textContent = cell ?? "-";
+                row.cells[2].title = plan.aircraft || "";
+                row.cells[8].title = plan.route || "";
+                fragment.append(row);
+            }
+            body.replaceChildren(fragment);
+            if (!visible.length) {
+                const cell = body.insertRow().insertCell();
+                cell.colSpan = 9;
+                cell.textContent = !session ? "Not connected" : !plans.length ?
+                    "Waiting for new flight plans" : "No matching " + kind + "s";
+            }
+        }
+        highlightStrip();
+    }
+    for (const kind of lists) {
+        const toggle = () => {
+            const panel = id(kind+"List");
+            panel.hidden = !panel.hidden;
+            renderFlights();
+        };
+        id(kind+"sButton").onclick = id("close"+kind).onclick = toggle;
+        id(kind === "arrival" ? "showArrivals" : "showDepartures").onclick = toggle;
+        id(kind+"Scope").onchange = renderFlights;
+    }
+
+    let groundOnly = false;
+    function showControllers(data) {
+        controllers = data;
+        const body = id("stationRows");
+        body.replaceChildren();
+        const region = session ? [session.region,...regions[session.region].slice(1)] : [];
+        const held = (data || []).filter(p => p.holder && (!groundOnly || p.position === "GND"));
+        id("stationTotal").textContent = session ? held.length + " ONLINE" : "";
+        held.sort((a,b) => Number(region.includes(b.airport)) - Number(region.includes(a.airport)));
+        for (const p of held) {
+            const row = document.createElement("div");
+            const code = p.airport + "_" + p.position;
+            const freq = p.position === "GND" ? airports[p.airport]?.[2] :
+                p.position === "TWR" ? airports[p.airport]?.[1] : p.airport === "IRCC" ? "124.850" : null;
+            row.classList.toggle("nearby",region.includes(p.airport));
+            row.title = code + "  " + p.holder;
+            for (const [tag, value] of [["b",code],["span",p.holder],["span",freq || "—"]]) {
+                const part = document.createElement(tag);
+                part.textContent = value;
+                row.append(part);
+            }
+            body.append(row);
+        }
+        if (!held.length) body.textContent = !session ? "Not connected" :
+            !data ? "Stations unavailable" : "No matching stations";
+    }
+    function stationFilter(ground) {
+        groundOnly = ground;
+
+        id("stationAll").setAttribute("aria-pressed", !ground);
+        id("stationGround").setAttribute("aria-pressed", ground);
+        showControllers(controllers);
+        id("stationRows").scrollTop = 0;
+    }
+    id("stationAll").onclick = () => stationFilter(false);
+    id("stationGround").onclick = () => stationFilter(true);
+    id("toggleLists").onclick = () => { id("scopeLists").hidden = !id("scopeLists").hidden; };
+
+    function showWeather(data) {
+        syncRunwayReports(session && !["OBS","PILOT"].includes(session.role) ? localCodes() : [], data);
+        const body = id("weatherRows");
+        const bar = id("wxBar");
+        bar.replaceChildren();
+        body.replaceChildren();
+        if (!session || !data?.length) {
+            body.textContent = session ? "Weather unavailable" : "Not connected";
+            return;
+        }
+        const order = [...new Set([...localCodes(),...regions[session.region].slice(1)])];
+        for (const code of order) {
+            const report = data.find(item => item.airport === code);
+            if (!report) continue;
+            const lines = report.lines?.length ? report.lines : (report.content || "").split("\n");
+            const assignment = atisRunways(report);
+            const runwayText = ["DEP","ARR"].filter(mode => assignment[mode].length)
+                .map(mode => mode + " " + assignment[mode].join("/")).join("  ");
+            const wx = lines.find(line => /\b(?:\d{3}|VRB)\/?\d{2,3}(?:G\d+)?(?:KT)?\b/i.test(line) &&
+                !/\b(?:RWY|ATIS)\b/i.test(line));
+            const section = document.createElement("div");
+            const name = document.createElement("b");
+            name.textContent = code + " " + (report.letter || "");
+            const time = document.createElement("span");
+            time.textContent = lines.join(" ").match(/\b\d{4}Z\b/i)?.[0] || "";
+            const text = document.createElement("p");
+            text.textContent = wx ? wx.replace(/\b(\d{3}|VRB)\/(\d{2,3})(?:KT)?\b/i,"$1$2KT") : "Weather unavailable";
+            const wind = wx?.match(/\b(\d{3}|VRB)\/?(\d{2,3}(?:G\d+)?)(?:KT)?\b/i);
+            const pressure = wx?.match(/\b[QA]\d{3,4}\b/i)?.[0];
+            const tile = document.createElement("span");
+            tile.textContent = [code, wind && wind[1]+wind[2]+"KT", pressure,
+                code === session.code && runwayText].filter(Boolean).join(" ");
+            tile.title = lines.join("\n");
+            tile.classList.toggle("primary",code === session.code);
+            bar.append(tile);
+            section.title = lines.join("\n");
+            section.append(time,name,text);
+            if (runwayText) {
+                const summary = document.createElement("p");
+                summary.className = "atisRunways";
+                summary.textContent = runwayText;
+                section.append(summary);
+            }
+            body.append(section);
+        }
+        if (!body.childElementCount) body.textContent = "No reports in this FIR";
+    }
+    function connect(reconnect = false) {
+        if (!reconnect) { chatSession.reset(); closeStrip(); }
+        source?.close();
+        plans = [];
+        showControllers(null);
+        showWeather(null);
+        clearTraffic("CONNECTING");
+        const chatName = session.role === "OBS" ? "ATC24 OBS" : session.name;
+        const protocol = location.protocol === "https:" ? "wss:" : "ws:";
+        const params = new URLSearchParams({stream:server.value,station:chatName,airport:session.airport,region:session.region});
+        const feed = new WebSocket(protocol + "//" + location.host + "/ws?" + params);
+        source = feed;
+        const handlers = new Map();
+        const on = (type, fn) => handlers.set(type, fn);
+        feed.onmessage = event => {
+            if (source !== feed) return;
+            const {type,data} = JSON.parse(event.data);
+            handlers.get(type)?.(data);
+        };
+        sendChatFrame = (to,text) => new Promise((resolve,reject) => {
+            const id = ++messageId;
+            const timer = setTimeout(() => {
+                pendingMessages.delete(id);
+                reject(new Error("Delivery unconfirmed"));
+            },6000);
+            pendingMessages.set(id, ok => { clearTimeout(timer); resolve(ok); });
+            try { feed.send(JSON.stringify({type:"private",id,to,text})); }
+            catch (error) { clearTimeout(timer); pendingMessages.delete(id); reject(error); }
+        });
+        on("privateAck", ({id,ok}) => {
+            pendingMessages.get(id)?.(ok);
+            pendingMessages.delete(id);
+        });
+        const dialog = id("pilotVerifyDialog");
+        id("pilotVerifyOpen").hidden = session.role !== "PILOT";
+        id("pilotVerifyOpen").onclick = () => dialog.showModal();
+        id("closePilotVerify").onclick = () => dialog.close();
+        const verify = type => {
+            if (feed.readyState !== WebSocket.OPEN) {
+                id("pilotStatus").textContent = "Waiting for connection.";
+                return;
+            }
+            feed.send(JSON.stringify({type,userId:id("pilotUserId").value.trim()}));
+        };
+        id("makePilotCode").onclick = () => verify("pilotChallenge");
+        id("checkPilotCode").onclick = () => verify("pilotVerify");
+        on("pilotCode", code => {
+            id("pilotCode").value = code;
+            id("pilotCode").select();
+            id("pilotStatus").textContent = "Save your bio, then click Verify.";
+        });
+        on("pilotStatus", data => id("pilotStatus").textContent = data);
+        on("chatReady", data => {
+            chatSession.ready(data);
+            id("pilotVerifyOpen").hidden = true;
+        });
+        on("stations", chatSession.roster);
+        on("private", chatSession.receive);
+        on("traffic", frame => {
+            if (!frame) return clearTraffic("WAITING");
+            lastUpdate = Date.now();
+            aircraftData = frame.aircraft;
+            updateAircraft();
+            status(frame.fallback ? "POLLING" : "LIVE", true);
+            if (selected) highlightStrip();
+            count.textContent = aircraftMarkers.size + " ACFT";
+            count.title = "Updated " + new Date(frame.time).toISOString().slice(11,19) + " UTC";
+            for (const body of document.querySelectorAll("#flightLists section:not([hidden]) tbody")) {
+                for (const row of body.rows) {
+                    if (row.cells.length < 8) continue;
+                    row.cells[7].textContent = flightStatus(row.cells[1].textContent, row.dataset.filed);
+                }
+            }
+        });
+        on("plans", data => { plans = data; renderFlights(); if (selected && !drafts.has(selected)) fillStrip(); });
+        on("controllers", showControllers);
+        on("atis", showWeather);
+
+        feed.onclose = () => {
+            if (source !== feed) return;
+            chatSession.offline();
+            setTimeout(() => { if (session && source === feed) connect(true); },3000);
+            clearTraffic("RECONNECTING");
+            showWeather(null);
+            showControllers(null);
+
+        };
+    }
+    server.onchange = () => { if (session) connect(); server.blur(); };
+    setInterval(() => {
+        if (lastUpdate && Date.now() - lastUpdate > 15000) clearTraffic("STALE");
+    }, 3000);
+    if (location.protocol === "file:") {
+        id("startHint").hidden = false;
+        id("join").disabled = true;
+        showWeather(null);
+        showControllers(null);
+        clearTraffic("OFFLINE");
+    } else { showControllers(null); clearTraffic("OFFLINE"); }
+})();
+</script>
+</body> 
+</html>
