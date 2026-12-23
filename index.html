@@ -201,6 +201,33 @@
         #radarActions[data-mode="picker"] form { display:flex; flex-wrap:wrap; gap:4px; }
         #radarActions[data-mode="picker"] form label { width:100%; }
         #radarActions[data-mode="picker"] form input { font:inherit; }
+        #radarActions[data-mode="speed-picker"] {
+            width:84px; padding:0; background:#142a28; border-color:#547b76;
+            font:12px/1.2 Consolas, monospace;
+        }
+        #radarActions[data-mode="speed-picker"]:has(details[open]) { width:136px; }
+        #radarActions[data-mode="speed-picker"] > * { margin:0; }
+        #radarActions[data-mode="speed-picker"] > header {
+            padding:3px 4px; background:#23433e; color:#bfe4dc; text-align:center;
+        }
+        #radarActions[data-mode="speed-picker"] .radarChoices {
+            max-height:min(188px, 42vh); scrollbar-color:#81a6a0 #1b3834;
+        }
+        #radarActions[data-mode="speed-picker"] .radarChoices button {
+            padding:2px 6px; background:#193530; color:#c7e9e3; font:inherit; font-variant-numeric:tabular-nums;
+        }
+        #radarActions[data-mode="speed-picker"] .radarChoices button:nth-child(even) { background:#17322e; }
+        #radarActions[data-mode="speed-picker"] .radarChoices button:hover,
+        #radarActions[data-mode="speed-picker"] .radarChoices button:focus-visible { background:#36635b; }
+        #radarActions[data-mode="speed-picker"] .radarChoices button[data-current] { color:#ffe198; }
+        #radarActions .speedTools { display:flex; background:#102723; border-top:1px solid #456a63; }
+        #radarActions .speedTools button {
+            flex:1; padding:3px 1px; border:0; background:transparent; color:#a5c9c1; font:inherit;
+        }
+        #radarActions .speedTools button[aria-pressed=true] { color:#d5f3ed; background:#294943; }
+        #radarActions[data-mode="speed-picker"] summary { padding:2px 4px; color:#adcfc8; cursor:pointer; }
+        #radarActions[data-mode="speed-picker"] form { padding:3px 5px 5px; }
+        #radarActions[data-mode="speed-picker"] input { margin-bottom:3px; }
         .aircraftMarker[data-unassumed] .aircraftImage { visibility:hidden; }
         .aircraftMarker[data-unassumed] .aircraftIcon::after {
             content:""; position:absolute; inset:7px; border:1px solid #d5dad6; transform:rotate(45deg);
@@ -2501,6 +2528,7 @@ function updateAircraft() {
 
     function beginRadarActions(call, mode = "assignment", title = "") {
         radarActions.dataset.mode = mode;
+        radarActions.setAttribute("aria-label", (title || (mode === "handoff" ? "Handoff" : "Aircraft actions")) + " for " + call);
         const header = document.createElement("header");
         const heading = document.createElement("strong");
         heading.textContent = call;
@@ -2519,21 +2547,23 @@ function updateAircraft() {
             speed:{title:"Speed (KT)", min:0, max:999, step:10},
             mach:{title:"Mach", min:.1, max:2, step:.01}
         }[field];
-        beginRadarActions(call, "picker", settings.title);
+        const isSpeed = field === "speed" || field === "mach";
+        beginRadarActions(call, isSpeed ? "speed-picker" : "picker", settings.title);
+        if (isSpeed) {
+            const header = radarActions.querySelector("header");
+            header.textContent = field === "speed" ? "Speed · KT" : "Mach";
+            header.title = call;
+        }
         const form = document.createElement("form"), label = document.createElement("label");
         const input = document.createElement("input"), submit = document.createElement("button");
         const value = radarTracks.get(call)?.[field];
-        const display = number => field === "mach" ? "M" + (number / 100).toFixed(2) :
+        const display = number => field === "mach" ? (number / 100).toFixed(2) :
             field === "level" ? "FL" + String(number).padStart(3,"0") :
-            field === "heading" ? String(number).padStart(3,"0") + "°" : number + " KT";
+            field === "heading" ? String(number).padStart(3,"0") + "°" : String(number).padStart(3,"0");
         const assign = number => {
             radarCommand("assign", call, {field, value:number});
             radarActions.hidden = true;
         };
-        if (field === "speed" || field === "mach") {
-            radarActions.append(radarButton(field === "speed" ? "Use Mach" : "Use knots", () =>
-                openRadarAssignment(call, field === "speed" ? "mach" : "speed", point)));
-        }
         const choices = document.createElement("div");
         choices.className = "radarChoices";
         const start = field === "mach" ? 10 : settings.min;
@@ -2561,8 +2591,35 @@ function updateAircraft() {
             assign(field === "mach" ? Math.round(input.valueAsNumber * 100) : input.valueAsNumber);
         };
         label.append(input);
-        form.append(label, submit, radarButton("Clear", () => assign(null)));
-        radarActions.append(form);
+        form.append(label, submit);
+        if (isSpeed) {
+            const tools = document.createElement("div");
+            tools.className = "speedTools";
+            for (const [mode, title] of [["speed", "KT"], ["mach", "M"]]) {
+                const button = radarButton(title, () => {
+                    if (mode !== field) openRadarAssignment(call, mode, point);
+                });
+                button.setAttribute("aria-label", mode === "speed" ? "Knots" : "Mach");
+                button.setAttribute("aria-pressed", String(mode === field));
+                tools.append(button);
+            }
+            const clear = radarButton("CLR", () => assign(null));
+            clear.setAttribute("aria-label", "Clear assigned speed");
+            tools.append(clear);
+            const custom = document.createElement("details");
+            const summary = document.createElement("summary");
+            summary.textContent = "Custom";
+            custom.append(summary, form);
+            custom.ontoggle = () => {
+                if (!custom.isConnected || radarActions.hidden) return;
+                positionRadarActions(point);
+                if (custom.open) input.focus({preventScroll:true});
+            };
+            radarActions.append(tools, custom);
+        } else {
+            form.append(radarButton("Clear", () => assign(null)));
+            radarActions.append(form);
+        }
         positionRadarActions(point);
         const aircraft = aircraftData[call];
         const observed = {heading:aircraft.heading, level:aircraft.altitude / 100,
@@ -2571,7 +2628,8 @@ function updateAircraft() {
         const nearestIndex = Math.max(0, Math.min(choices.children.length-1, Math.round((center-start)/step)));
         const nearest = choices.children[field === "heading" ? nearestIndex : choices.children.length-1-nearestIndex];
         choices.scrollTop = nearest.offsetTop - choices.offsetTop - choices.clientHeight / 2 + nearest.offsetHeight / 2;
-        input.focus({preventScroll:true});
+        if (isSpeed) nearest.focus({preventScroll:true});
+        else input.focus({preventScroll:true});
     }
 
     function openRadarTransfer(call, point = radarPoint(call)) {
@@ -2644,7 +2702,11 @@ function updateAircraft() {
     });
     id("airborneHeading").onclick = () => openRadarAssignment(hoveredAircraft, "heading");
     id("airborneLevel").onclick = () => openRadarAssignment(hoveredAircraft, "level");
-    id("airborneSpeed").onclick = () => openRadarAssignment(hoveredAircraft, radarTracks.get(hoveredAircraft)?.mach == null ? "speed" : "mach");
+    id("airborneSpeed").onclick = event => {
+        const rect = event.currentTarget.getBoundingClientRect();
+        openRadarAssignment(hoveredAircraft, radarTracks.get(hoveredAircraft)?.mach == null ? "speed" : "mach",
+            {x:rect.right+3, y:rect.top});
+    };
     id("airborneTransfer").onclick = () => openRadarTransfer(hoveredAircraft);
     id("airbornePlan").onclick = () => openFlightPlan(hoveredAircraft, true);
     document.addEventListener("pointerdown", event => {
