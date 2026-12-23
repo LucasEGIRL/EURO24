@@ -92,7 +92,7 @@ function handleRadarCommand(peer, {action, call, to, field, value}) {
     }
     if (track && track.owner !== peer.peerId) return report("This aircraft is controlled by " + track.station + ".");
     const current = track || {owner:peer.peerId, station:peer.station, heading:null,
-        speed:null, mach:null, level:null, offer:null};
+        speed:null, level:null, offer:null};
     if (action === "offer") {
         if (current.offer) return report("A handover is already pending.");
         const target = [...clients].find(candidate => candidate !== peer && candidate.stream === stream &&
@@ -107,14 +107,12 @@ function handleRadarCommand(peer, {action, call, to, field, value}) {
         return;
     }
     if (action === "assign") {
-        const bounds = new Map([["heading",[0,360]],["speed",[0,999]],["mach",[10,200]],["level",[0,600]]]);
+        const bounds = new Map([["heading",[0,360]],["speed",[0,999]],["level",[0,600]]]);
         const range = bounds.get(field);
         if (!range || (value !== null && (!Number.isInteger(value) || value < range[0] || value > range[1]))) {
             return report("Assignment value is out of range.");
         }
         const assignment = {...current, [field]:field === "heading" && value === 0 ? 360 : value};
-        if (field === "speed") assignment.mach = null;
-        if (field === "mach") assignment.speed = null;
         publishRadarTrack(stream, call, assignment);
         return;
     }
