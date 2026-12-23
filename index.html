@@ -82,6 +82,8 @@
         .separationTrack { stroke:#71e4df; stroke-width:1.75px; }
         .separationLink { stroke:#9ab6b7; stroke-width:1.25px; stroke-dasharray:4 4; }
         .separationPair { marker-start:url(#separationEndpoint); marker-end:url(#separationEndpoint); }
+        .headingVector { stroke:#e9a1d1; stroke-width:1.75px; marker-end:url(#assignedVectorArrow); }
+        .headingVector:is([data-preview],[data-observed]) { stroke:#8ee8de; stroke-dasharray:5 3; marker-end:url(#previewVectorArrow); }
         .separationLabel {
             position:absolute; pointer-events:auto; white-space:pre; cursor:pointer;
             transform:translate(-50%, -50%) scale(var(--separation-scale, 1));
@@ -149,7 +151,7 @@
         #airborneCard[data-below]::after { top:0; transform:rotate(23deg); }
         #airborneCard[data-left][data-below]::after { transform:rotate(-23deg); }
         .aircraftMarker:hover > #airborneCard, .aircraftMarker:focus-within > #airborneCard,
-        .aircraftMarker > #airborneCard[data-positioned], .aircraftMarker > #airborneCard[data-dragging] { display:grid; }
+        .aircraftMarker > #airborneCard:is([data-positioned],[data-dragging],[data-vector-drag]) { display:grid; }
         .aircraftMarker:hover:has(> #airborneCard) > .aircraftLabel,
         .aircraftMarker:focus-within:has(> #airborneCard) > .aircraftLabel,
         .aircraftMarker:has(> #airborneCard[data-positioned]) > .aircraftLabel { visibility:hidden; }
@@ -167,6 +169,8 @@
         #airborneCard #airborneTransfer { color:#edaad6; max-width:11ch; overflow:hidden; text-overflow:ellipsis; }
         #airborneCard #airborneTransfer[hidden] { display:none; }
         #airborneCard button[data-assigned] { color:#edaad6; }
+        #airborneCard #airborneSpeed { color:inherit; }
+        #airborneSpeedTarget[data-assigned] { color:#edaad6; }
         #airborneRoute { max-width:19ch; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
         #airborneRoute:empty, #airborneDestination:empty { display:none; }
         #airborneCard button {
@@ -708,7 +712,11 @@
             </svg>
             <div id="airports" aria-hidden="true"></div>
             <svg id="separationLines" aria-hidden="true">
-                <defs><marker id="separationEndpoint" viewBox="0 0 8 8" refX="4" refY="4" markerWidth="7" markerHeight="7">
+                <defs><marker id="assignedVectorArrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+                    <path d="M1 1L7 4L1 7" fill="none" stroke="#e9a1d1"/>
+                </marker><marker id="previewVectorArrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+                    <path d="M1 1L7 4L1 7" fill="none" stroke="#8ee8de"/>
+                </marker><marker id="separationEndpoint" viewBox="0 0 8 8" refX="4" refY="4" markerWidth="7" markerHeight="7">
                     <rect x="1" y="1" width="6" height="6" fill="#141e20" stroke="#76d8d6"/>
                 </marker></defs>
             </svg>
@@ -1638,6 +1646,22 @@ function positionLine(line, from, to) {
     line.setAttribute("y2", to.y);
 }
 
+function formatCruiseAltitude(feet) {
+    if (!Number.isFinite(feet)) return "---";
+    return feet <= 3000 ? Math.round(feet) + "ft" : "FL" + String(Math.round(feet / 100)).padStart(3, "0");
+}
+
+function vectorHeading(dx, dy) {
+    const degrees = Math.round(Math.atan2(dx, -dy) * 180 / Math.PI);
+    return (degrees + 360) % 360 || 360;
+}
+
+function headingVectorEnd(position, heading, speed) {
+    const radians = heading * Math.PI / 180;
+    const length = speed * unitsPerNauticalMile / 60;
+    return {x:position.x + Math.sin(radians) * length, y:position.y - Math.cos(radians) * length};
+}
+
 function separationVelocity(aircraft) {
     const speed = aircraft.groundSpeed ?? aircraft.speed;
     if (speed === 0) return {x:0, y:0};
@@ -1884,12 +1908,11 @@ function updateAircraft() {
 
         // Aircraft information
 
-        const altitude = Number.isFinite(aircraft.altitude) ? Math.round(aircraft.altitude / 100) : null;
         const heading = Number.isFinite(aircraft.heading) ? Math.round(aircraft.heading) : null;
         const speed = aircraft.groundSpeed ?? aircraft.speed;
         const compact = value => value == null ? "---" : value < 0 ? String(value) : String(value).padStart(3, "0");
         const label = marker.querySelector(".aircraftLabel");
-        label.textContent = `${callsign}\n${compact(altitude)}  ${compact(heading)}°\n${Number.isFinite(speed) ? Math.round(speed) + " KT" : "--- KT"}`;
+        label.textContent = `${callsign}\n${formatCruiseAltitude(aircraft.altitude)}  ${compact(heading)}°\n${Number.isFinite(speed) ? Math.round(speed) + " KT" : "--- KT"}`;
         label.title = `${callsign} · ${aircraft.altitude ?? "Unknown"} ft`;
 
     }
@@ -1980,9 +2003,9 @@ function updateAircraft() {
         <button id="airborneTransfer" type="button" title="Handover (T)" hidden></button><span id="airborneType"></span></header>
     <div class="observed"><span id="airborneTelemetry"></span><span id="airborneRoute"></span><span id="airborneDestination"></span></div>
     <div class="assignments">
-        <button id="airborneSpeed" type="button" title="Assign speed (S)">---</button>
-        <button id="airborneLevel" type="button" title="Assign temporary flight level (L)">C---</button>
-        <button id="airborneHeading" type="button" title="Assign heading (H)">H---</button>
+        <button id="airborneSpeed" type="button" title="Live ground speed · Click to assign speed (S)"><span id="airborneLiveSpeed">---</span><span id="airborneSpeedTarget"></span></button>
+        <button id="airborneLevel" type="button" title="Assign cruise altitude or flight level (L)">CRZ</button>
+        <button id="airborneHeading" type="button" title="Drag to draw a heading vector · Click for heading menu (H)">H---</button>
     </div>
 </section>
 <dialog id="flightPlanDialog" aria-labelledby="flightPlanTitle">
@@ -2235,6 +2258,7 @@ function updateAircraft() {
         lastUpdate = 0;
         aircraftData = {};
         updateAircraft();
+        refreshHeadingVectors();
         count.textContent = "-- ACFT";
         status(message);
         renderFlights();
@@ -2371,8 +2395,10 @@ function updateAircraft() {
     const airborneCard = id("airborneCard"), radarActions = id("radarActions");
     const radarTracks = new Map();
     const tagOffsets = new Map();
+    const headingVectors = new Map();
     let radarPeers = [], radarPeerId, hoveredAircraft, radarStatusTimer;
     let tagDrag, ignorePlanClickUntil = 0;
+    let headingDrag, ignoreHeadingClickUntil = 0;
     const tagCall = () => airborneCard.parentElement?.dataset.callsign || hoveredAircraft;
     const isAirborne = call => aircraftData[call]?.isOnGround === false;
     const canControlRadar = () => source?.readyState === WebSocket.OPEN &&
@@ -2432,6 +2458,32 @@ function updateAircraft() {
         for (const [call, marker] of aircraftMarkers) {
             marker.toggleAttribute("data-unassumed", isAirborne(call) && !radarTracks.has(call));
         }
+        refreshHeadingVectors();
+    }
+
+    function refreshHeadingVectors() {
+        const visible = new Set();
+        const calls = new Set(radarTracks.keys());
+        if (hoveredAircraft) calls.add(hoveredAircraft);
+        for (const call of calls) {
+            const aircraft = aircraftData[call];
+            const speed = aircraft?.groundSpeed ?? aircraft?.speed;
+            const assigned = radarTracks.get(call)?.heading;
+            const heading = assigned ?? (call === hoveredAircraft ? aircraft?.heading : undefined);
+            if (headingDrag?.call === call || !aircraftMarkers.has(call) || !isAirborne(call) ||
+                !Number.isFinite(heading) || !Number.isFinite(speed) || speed <= 0) continue;
+            visible.add(call);
+            if (!headingVectors.has(call)) headingVectors.set(call, separationLine("headingVector"));
+            const line = headingVectors.get(call);
+            line.toggleAttribute("data-observed", assigned == null);
+            positionLine(line, projectAircraft(aircraft.position),
+                projectAircraft(headingVectorEnd(aircraft.position, heading, speed)));
+        }
+        for (const [call, line] of headingVectors) {
+            if (visible.has(call)) continue;
+            line.remove();
+            headingVectors.delete(call);
+        }
     }
 
     function radarNotice(message) {
@@ -2479,7 +2531,7 @@ function updateAircraft() {
 
     function refreshAirborneCard() {
         const previous = tagCall();
-        const call = tagDrag?.call || hoveredAircraft || (tagOffsets.has(previous) ? previous : undefined);
+        const call = headingDrag?.call || tagDrag?.call || hoveredAircraft || (tagOffsets.has(previous) ? previous : undefined);
         const marker = aircraftMarkers.get(call);
         if (!marker || !isAirborne(call)) {
             airborneCard.remove();
@@ -2493,7 +2545,7 @@ function updateAircraft() {
         id("airborneType").textContent = plan?.aircraft || aircraft.aircraftType || "";
         const speed = aircraft.groundSpeed ?? aircraft.speed;
         const three = value => value < 0 ? String(Math.round(value)) : String(Math.round(value)).padStart(3, "0");
-        id("airborneTelemetry").textContent = Number.isFinite(aircraft.altitude) ? three(aircraft.altitude / 100) : "---";
+        id("airborneTelemetry").textContent = formatCruiseAltitude(aircraft.altitude);
         id("airborneTelemetry").title = Number.isFinite(aircraft.altitude) ? aircraft.altitude + " ft" : "Altitude unavailable";
         const route = String(plan.route || plan.departing || "").trim();
         const destination = String(plan.arriving || "").trim();
@@ -2502,14 +2554,15 @@ function updateAircraft() {
         id("airborneRoute").textContent = waypoints.join(" ");
         id("airborneRoute").title = route;
         id("airborneDestination").textContent = destination;
-        id("airborneHeading").textContent = "H" + (track?.heading == null ?
-            (Number.isFinite(aircraft.heading) ? three(aircraft.heading) : "---") : three(track.heading));
-        id("airborneLevel").textContent = "C" + (track?.level == null ? "---" : three(track.level));
-        id("airborneSpeed").textContent = track?.speed != null ? three(track.speed) :
-            Number.isFinite(speed) ? three(speed) : "---";
+        const shownHeading = headingDrag?.call === call ? headingDrag.heading : track?.heading;
+        id("airborneHeading").textContent = "H" + (shownHeading == null ?
+            (Number.isFinite(aircraft.heading) ? three(aircraft.heading) : "---") : three(shownHeading));
+        id("airborneLevel").textContent = track?.level == null ? "CRZ" : formatCruiseAltitude(track.level * 100);
+        id("airborneLiveSpeed").textContent = Number.isFinite(speed) ? three(speed) + "KT" : "---KT";
+        id("airborneSpeedTarget").textContent = track?.speed == null ? "" : "→" + three(track.speed);
         id("airborneHeading").toggleAttribute("data-assigned", track?.heading != null);
         id("airborneLevel").toggleAttribute("data-assigned", track?.level != null);
-        id("airborneSpeed").toggleAttribute("data-assigned", track?.speed != null);
+        id("airborneSpeedTarget").toggleAttribute("data-assigned", track?.speed != null);
         id("airborneHeading").disabled = id("airborneLevel").disabled =
             id("airborneSpeed").disabled = !canControlAircraft(call);
         id("airborneTransfer").hidden = !track;
@@ -2573,20 +2626,20 @@ function updateAircraft() {
         point ||= radarPoint(call);
         const settings = {
             heading:{title:"Heading", min:0, max:360, step:5},
-            level:{title:"Temp flight level", min:0, max:600, step:10},
+            level:{title:"Cruise altitude / flight level", min:0, max:600, step:5},
             speed:{title:"Speed (KT)", min:0, max:999, step:10}
         }[field];
         const shortPicker = field !== "heading";
         beginRadarActions(call, shortPicker ? "short-picker" : "picker", settings.title);
         if (shortPicker) {
             const header = radarActions.querySelector("header");
-            header.textContent = field === "speed" ? "Speed KT" : "Temp FL";
+            header.textContent = field === "speed" ? "Speed KT" : "Cruise";
             header.title = call;
         }
         const form = document.createElement("form"), label = document.createElement("label");
         const input = document.createElement("input"), submit = document.createElement("button");
         const value = radarTracks.get(call)?.[field];
-        const display = number => field === "level" ? "FL" + String(number).padStart(3,"0") :
+        const display = number => field === "level" ? formatCruiseAltitude(number * 100) :
             field === "heading" ? String(number).padStart(3,"0") + "°" : String(number).padStart(3,"0");
         const assign = number => {
             radarCommand("assign", call, {field, value:number});
@@ -2698,9 +2751,13 @@ function updateAircraft() {
         const marker = event.target.closest(".aircraftMarker");
         hoveredAircraft = marker?.dataset.callsign;
         refreshAirborneCard();
+        refreshHeadingVectors();
     });
     aircraftLayer.addEventListener("pointerout", event => {
-        if (event.target.closest(".aircraftMarker") !== event.relatedTarget?.closest?.(".aircraftMarker")) hoveredAircraft = undefined;
+        if (event.target.closest(".aircraftMarker") !== event.relatedTarget?.closest?.(".aircraftMarker")) {
+            hoveredAircraft = undefined;
+            refreshHeadingVectors();
+        }
     });
     aircraftLayer.addEventListener("contextmenu", event => {
         const call = event.target.closest(".aircraftMarker")?.dataset.callsign;
@@ -2708,9 +2765,57 @@ function updateAircraft() {
     });
     for (const [buttonId, field] of [["airborneHeading","heading"], ["airborneLevel","level"], ["airborneSpeed","speed"]]) {
         id(buttonId).onclick = event => {
+            if (field === "heading" && event.detail && performance.now() < ignoreHeadingClickUntil) return;
             const rect = event.currentTarget.getBoundingClientRect();
             openRadarAssignment(tagCall(), field, {x:rect.right+3, y:rect.top});
         };
+    }
+    const vectorHandle = id("airborneHeading");
+    vectorHandle.addEventListener("pointerdown", event => {
+        const call = tagCall();
+        if (event.button !== 0 || !isAirborne(call) || !canControlAircraft(call)) return;
+        headingDrag = {id:event.pointerId, call, x:event.clientX, y:event.clientY};
+        vectorHandle.setPointerCapture(event.pointerId);
+    });
+    vectorHandle.addEventListener("pointermove", event => {
+        if (headingDrag?.id !== event.pointerId) return;
+        if (!headingDrag.line && Math.hypot(event.clientX-headingDrag.x, event.clientY-headingDrag.y) < 4) return;
+        const marker = aircraftMarkers.get(headingDrag.call);
+        if (!marker) return;
+        const bounds = mapContent.getBoundingClientRect();
+        const scale = fitScale * zoom;
+        if (!scale) return;
+        const from = projectAircraft(aircraftData[headingDrag.call].position);
+        const to = {x:(event.clientX-bounds.left)/scale, y:(event.clientY-bounds.top)/scale};
+        const dx = to.x - from.x, dy = to.y - from.y;
+        if (!headingDrag.line) {
+            headingDrag.line = separationLine("headingVector");
+            headingDrag.line.setAttribute("data-preview", "");
+            airborneCard.setAttribute("data-vector-drag", "");
+            refreshHeadingVectors();
+        }
+        headingDrag.heading = Math.hypot(dx, dy) * scale < 6 ? undefined : vectorHeading(dx, dy);
+        positionLine(headingDrag.line, from, to);
+        refreshAirborneCard();
+    });
+    for (const type of ["pointerup","pointercancel","lostpointercapture"]) {
+        vectorHandle.addEventListener(type, event => {
+            if (headingDrag?.id !== event.pointerId) return;
+            const {call, heading, line} = headingDrag;
+            headingDrag = undefined;
+            airborneCard.removeAttribute("data-vector-drag");
+            if (line) {
+                line.remove();
+                if (type === "pointerup") {
+                    ignoreHeadingClickUntil = performance.now() + 350;
+                    if (heading != null && isAirborne(call) && canControlAircraft(call)) {
+                        radarCommand("assign", call, {field:"heading", value:heading});
+                    }
+                }
+            }
+            refreshHeadingVectors();
+            refreshAirborneCard();
+        });
     }
     id("airborneTransfer").onclick = () => openRadarTransfer(tagCall());
     const tagHandle = id("airbornePlan");
@@ -2775,6 +2880,9 @@ function updateAircraft() {
         radarTracks.clear();
         tagOffsets.clear();
         tagDrag = undefined;
+        headingDrag?.line?.remove();
+        headingDrag = undefined;
+        airborneCard.removeAttribute("data-vector-drag");
         airborneCard.removeAttribute("data-dragging");
         radarPeers = [];
         radarPeerId = hoveredAircraft = undefined;
