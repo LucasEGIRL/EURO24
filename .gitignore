@@ -1,0 +1,26 @@
+node_modules/
+
+# Local environment and credentials
+.env
+.env.*
+!.env.example
+!.env.sample
+.npmrc
+.netrc
+.git-credentials
+*.pem
+*.key
+*.pfx
+*.p12
+id_rsa
+id_ed25519
+*api-key*
+*api_key*
+credentials*.json
+service-account*.json
+secrets/
+
+# Local tooling and generated files
+*.log
+.DS_Store
+Thumbs.db

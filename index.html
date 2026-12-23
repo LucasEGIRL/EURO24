@@ -422,13 +422,15 @@
         #flightLists tr[data-edited] td:nth-child(2)::after { content:" *"; color:#ffbd75; }
         #flightStrip { position:absolute; bottom:var(--console-height); width:100%; z-index:3; overflow:auto; background:#343233; color:#eee; font:11px/15px Consolas, monospace; border-top:2px solid #69837b; padding:2px 4px; }
         body:has(#flightStrip:not([hidden])) :is(#flightLists,#scopeLists) { bottom:calc(var(--console-height) + 72px); }
-        .stripFields { display:grid; grid-template-columns:145px 55px 69px minmax(180px,1fr) 68px 57px 22px; min-width:600px; }
+        .stripFields { display:grid; grid-template-columns:145px 55px 69px minmax(180px,1fr) 102px 57px 22px; min-width:630px; }
         .stripFields > div { min-width:0; padding:0 5px; border-right:2px solid #898988; }
         .stripFields input, #stripCall { display:block; font:inherit; width:100%; height:17px; color:white; background:transparent; border:none; padding:0 2px; text-overflow:ellipsis; }
         .stripFields input:focus, .stripFields input:hover { background:#182e28; outline:1px solid #7db8a7; }
         .stripFields input::placeholder { color:#ababab; }
         #stripCall { color:#beffdc; overflow:hidden; font-weight:bold; }
         #stripState { color:#ffcb86; }
+        .stripSquawk { display:flex; align-items:center; gap:4px; }
+        .stripSquawk input { min-width:0; }
         #flightStrip button { display:block; width:100%; background:#414746; color:white; font:11px/15px Consolas,monospace; padding:0; border:1px solid #687671; }
         #flightStrip .stripActions button:first-child { background:#095343; }
         #flightStrip button:hover { color:#a0ffce; }
@@ -1631,7 +1633,7 @@ function updateAircraft() {
         <div><input name="departing" aria-label="Departure" placeholder="ADEP" maxlength="4"><input name="arriving" aria-label="Arrival" placeholder="ADES" maxlength="4"></div>
         <div><input name="flightrules" aria-label="Flight rules" placeholder="RULES"><input name="flightlevel" aria-label="Flight level" placeholder="FL"></div>
         <div><input name="route" aria-label="Route" placeholder="ROUTE"><input name="remarks" aria-label="Remarks" placeholder="REMARKS"></div>
-        <div><input name="squawk" aria-label="Local squawk" title="Four digits, 0 to 7" pattern="[0-7]{4}" maxlength="4" placeholder="SQWK"><span id="stripState" role="status"></span></div>
+        <div><div class="stripSquawk"><input name="squawk" aria-label="Local squawk" title="Four digits, 0 to 7" pattern="[0-7]{4}" maxlength="4" placeholder="SQWK"><button type="button" id="generateSquawk" aria-label="Generate squawk">Gen</button></div><span id="stripState" role="status"></span></div>
         <div class="stripActions"><button>Save</button><button type="button" id="restorePlan" title="Restore latest filed plan">Reset</button></div>
         <button id="closeStrip" type="button" aria-label="Close flight strip">&times;</button>
     </div>
@@ -1915,10 +1917,18 @@ function updateAircraft() {
     const fields = [...strip.querySelectorAll("input")];
     const edits = new Map(), drafts = new Map();
     let selected = "";
-    const keyOf = call => server.value + ":" + String(call).trim().toUpperCase();
+    const normalizeCall = call => String(call ?? "").trim().toUpperCase();
+    const keyOf = call => server.value + ":" + normalizeCall(call);
     const planKey = p => keyOf(p.realcallsign || p.callsign);
+    function findPlan(call) {
+        const key = keyOf(call);
+        const track = aircraftData[call];
+        const pilot = normalizeCall(track?.playerName);
+        return plans.find(p => planKey(p) === key || keyOf(p.callsign) === key) ||
+            (pilot ? plans.find(p => normalizeCall(p.robloxName) === pilot) : undefined);
+    }
     function filedPlan() {
-        return plans.find(p => planKey(p) === selected);
+        return plans.find(p => planKey(p) === selected) || findPlan(id("stripCall").textContent);
     }
     function displayPlans() {
         const merged = new Map(plans.map(p => [planKey(p),p]));
@@ -1936,18 +1946,32 @@ function updateAircraft() {
         }
     }
     function fillStrip() {
-        const plan = drafts.get(selected) || edits.get(selected) || filedPlan() || {};
+        const filed = filedPlan();
+        if (filed && selected !== planKey(filed)) {
+            const key = planKey(filed);
+            for (const records of [edits, drafts]) {
+                if (records.has(selected)) {
+                    records.set(key, {...records.get(key), ...records.get(selected)});
+                    records.delete(selected);
+                }
+            }
+            selected = key;
+        }
+        const plan = {...filed, ...edits.get(selected), ...drafts.get(selected)};
         const call = plan.realcallsign || plan.callsign || id("stripCall").textContent;
         const track = aircraftData[call] || aircraftData[plan.callsign];
         id("stripCall").textContent = call;
-        for (const input of fields) input.value = plan[input.name] ?? (input.name === "aircraft" ? track?.aircraftType || "" : "");
+        for (const input of fields) {
+            const value = plan[input.name] ?? (input.name === "aircraft" ? track?.aircraftType || "" : "");
+            if (input.value !== String(value)) input.value = value;
+        }
         id("stripState").textContent = drafts.has(selected) ? "DRAFT" : edits.has(selected) ? "LOCAL" : filedPlan() ? "FILED" : "NO FPL";
         id("stripInfo").textContent = ["LOCAL EDITS",track?.aircraftType || plan.aircraft,
             airports[plan.departing]?.[0],airports[plan.arriving]?.[0],plan.robloxName || track?.playerName,
             !filedPlan() && "No filed plan received"].filter(Boolean).join("  |  ");
     }
     function openStrip(call) {
-        const plan = plans.find(p => planKey(p) === keyOf(call) || keyOf(p.callsign) === keyOf(call));
+        const plan = findPlan(call);
         selected = plan ? planKey(plan) : keyOf(call);
         id("stripCall").textContent = call;
         strip.hidden = false;
@@ -1960,21 +1984,35 @@ function updateAircraft() {
         highlightStrip();
     }
     id("closeStrip").onclick = closeStrip;
-    function stripValues() {
-        const original = filedPlan() || edits.get(selected);
-        const plan = {callsign:original?.callsign || id("stripCall").textContent,
-            realcallsign:id("stripCall").textContent, filed:original?.filed || Date.now()};
-        for (const input of fields) plan[input.name] = input.value;
-        return plan;
-    }
-    strip.oninput = () => {
-        drafts.set(selected,stripValues());
+    strip.oninput = ({target}) => {
+        drafts.set(selected, {...drafts.get(selected), [target.name]:target.value});
         id("stripState").textContent = "DRAFT";
+    };
+    id("generateSquawk").onclick = () => {
+        const input = strip.elements.squawk;
+        const used = new Set(["0000", "1200", "2000", "7000", "7500", "7600", "7700", input.value]);
+        for (const records of [plans, edits.values(), drafts.values()]) {
+            for (const plan of records) used.add(String(plan.squawk));
+        }
+        const available = Array.from({length:4096}, (_, code) => code.toString(8).padStart(4, "0"))
+            .filter(code => !used.has(code));
+        if (!available.length) {
+            id("stripState").textContent = "NO FREE CODE";
+            return;
+        }
+        input.value = available[Math.floor(Math.random() * available.length)];
+        input.dispatchEvent(new Event("input", {bubbles:true}));
     };
     strip.onsubmit = event => {
         event.preventDefault();
-        const plan = stripValues();
-        for (const k of ["departing","arriving","flightrules","flightlevel"]) plan[k] = plan[k].trim().toUpperCase();
+        const original = filedPlan();
+        const plan = {...edits.get(selected), ...drafts.get(selected)};
+        plan.callsign = original?.callsign || plan.callsign || id("stripCall").textContent;
+        plan.realcallsign = original?.realcallsign || plan.realcallsign || id("stripCall").textContent;
+        plan.filed = original?.filed || plan.filed || Date.now();
+        for (const k of ["departing","arriving","flightrules","flightlevel"]) {
+            if (k in plan) plan[k] = plan[k].trim().toUpperCase();
+        }
         edits.set(selected,plan);
         drafts.delete(selected);
         fillStrip();
@@ -2208,7 +2246,7 @@ function updateAircraft() {
             aircraftData = frame.aircraft;
             updateAircraft();
             status(frame.fallback ? "POLLING" : "LIVE", true);
-            if (selected) highlightStrip();
+            if (selected) { fillStrip(); highlightStrip(); }
             count.textContent = aircraftMarkers.size + " ACFT";
             count.title = "Updated " + new Date(frame.time).toISOString().slice(11,19) + " UTC";
             for (const body of document.querySelectorAll("#flightLists section:not([hidden]) tbody")) {
@@ -2218,7 +2256,7 @@ function updateAircraft() {
                 }
             }
         });
-        on("plans", data => { plans = data; renderFlights(); if (selected && !drafts.has(selected)) fillStrip(); });
+        on("plans", data => { plans = data; if (selected) fillStrip(); renderFlights(); });
         on("controllers", showControllers);
         on("atis", showWeather);
 

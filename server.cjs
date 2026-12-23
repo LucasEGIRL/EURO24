@@ -13,6 +13,7 @@ const allowedOrigins = new Map([
 ]);
 if (renderHostname) allowedOrigins.set(renderHostname, "https://" + renderHostname);
 const api = "https://24data.ptfs.app";
+const planArchive = "https://ws.awdevhardware.org";
 const clients = new Set();
 const streams = ["main", "event"];
 const plans = { main: new Map(), event: new Map() };
@@ -21,7 +22,7 @@ if (process.env.EURO24_PLAN_SNAPSHOT) {
     const snapshot = JSON.parse(fs.readFileSync(process.env.EURO24_PLAN_SNAPSHOT,"utf8"));
     for (const stream of streams) {
         for (const plan of snapshot[stream]) {
-            if (Date.now() - plan.filed < 7200000) plans[stream].set(plan.realcallsign || plan.callsign, plan);
+            if (Date.now() - plan.filed < 7200000) storePlan(stream, plan, plan.filed);
         }
     }
 }
@@ -158,6 +159,14 @@ function setTraffic(stream, data, timestamp, fallback = false) {
     broadcast("traffic", traffic[stream], stream);
 }
 
+function storePlan(stream, plan, filed) {
+    const callsign = plan?.realcallsign || plan?.callsign;
+    if (typeof callsign !== "string" || !callsign.trim()) return;
+    const key = callsign.trim().toUpperCase();
+    if ((plans[stream].get(key)?.filed ?? 0) >= filed) return;
+    plans[stream].set(key, {...plan, filed});
+}
+
 function receive({t, d, s}) {
     const stream = t?.startsWith("EVENT_") ? "event" : "main";
     switch (t) {
@@ -165,9 +174,7 @@ function receive({t, d, s}) {
             setTraffic(stream, d, s);
             break;
         case "FLIGHT_PLAN": case "EVENT_FLIGHT_PLAN": {
-            const callsign = d?.realcallsign || d?.callsign;
-            if (typeof callsign !== "string") return;
-            plans[stream].set(callsign, {...d, filed:Date.now()});
+            storePlan(stream, d, Date.now());
             broadcast("plans", [...plans[stream].values()], stream);
             break;
         }
@@ -184,8 +191,8 @@ function receive({t, d, s}) {
     }
 }
 
-async function snapshot(route) {
-    const res = await fetch(api + route, {signal:AbortSignal.timeout(8000)});
+async function snapshot(route, base = api) {
+    const res = await fetch(base + route, {signal:AbortSignal.timeout(8000)});
     if (!res.ok) throw Error(route + " HTTP " + res.status);
     return res.json();
 }
@@ -193,6 +200,22 @@ async function seed() {
     const before = positions;
     const previous = new Map(atis);
     await Promise.all([
+        ...streams.map(async stream => {
+            const route = stream === "event" ? "/fpls/event" : "/fpls";
+            try {
+                const records = await snapshot(route, planArchive);
+                if (!Array.isArray(records)) return;
+                const now = Date.now();
+                for (const plan of records) {
+                    if (Number.isFinite(plan?.filedAt) && plan.filedAt <= now && now - plan.filedAt < 7200000) {
+                        storePlan(stream, plan, plan.filedAt);
+                    }
+                }
+                broadcast("plans", [...plans[stream].values()], stream);
+            } catch (error) {
+                console.warn("Flight plan snapshot unavailable:", error.message);
+            }
+        }),
         snapshot("/controllers").then(data => {
             if (positions === before) receive({t:"CONTROLLERS", d:data});
         }).catch(console.warn),
