@@ -50,7 +50,7 @@ function roster(stream) {
         ...(localControllers(peer, peers).length ? [{id:"local-atc", name:"Local ATC"}] : [])
     ]);
     broadcast("radarControllers", peers.filter(isRadarController).map(peer => ({
-        id:peer.peerId, name:peer.station, airport:peer.airport, region:peer.region
+        id:peer.peerId, name:peer.station, airport:peer.airport, region:peer.region, frequency:peer.frequency
     })), stream);
 }
 
@@ -91,25 +91,31 @@ function handleRadarCommand(peer, {action, call, to, field, value}) {
         return;
     }
     if (track && track.owner !== peer.peerId) return report("This aircraft is controlled by " + track.station + ".");
-    const current = track || {owner:peer.peerId, station:peer.station, heading:null, speed:null, offer:null};
+    const current = track || {owner:peer.peerId, station:peer.station, heading:null,
+        speed:null, mach:null, level:null, offer:null};
     if (action === "offer") {
         if (current.offer) return report("A handover is already pending.");
         const target = [...clients].find(candidate => candidate !== peer && candidate.stream === stream &&
-            candidate.peerId === to && isRadarController(candidate));
-        if (!target) return report("That station is no longer connected.");
-        publishRadarTrack(stream, call, {...current, offer:{to, station:target.station, expires:Date.now()+60000}});
-        return report("Handover offered to " + target.station + " for " + call + ".");
+            candidate.peerId === to && isRadarController(candidate) && candidate.frequency);
+        if (!target) return report("That station or frequency is no longer available.");
+        publishRadarTrack(stream, call, {...current, offer:{to, station:target.station,
+            frequency:target.frequency, expires:Date.now()+60000}});
+        return report("Handover offered to " + target.station + " on " + target.frequency + " for " + call + ".");
     }
     if (action === "cancel" && current.offer) {
         publishRadarTrack(stream, call, {...current, offer:null});
         return;
     }
     if (action === "assign") {
-        const limit = field === "heading" ? 360 : field === "speed" ? 999 : 0;
-        if (!limit || (value !== null && (!Number.isInteger(value) || value < 0 || value > limit))) {
-            return report("Enter a heading from 000 to 360 or a speed from 0 to 999 knots.");
+        const bounds = new Map([["heading",[0,360]],["speed",[0,999]],["mach",[10,200]],["level",[0,600]]]);
+        const range = bounds.get(field);
+        if (!range || (value !== null && (!Number.isInteger(value) || value < range[0] || value > range[1]))) {
+            return report("Assignment value is out of range.");
         }
-        publishRadarTrack(stream, call, {...current, [field]:field === "heading" && value === 0 ? 360 : value});
+        const assignment = {...current, [field]:field === "heading" && value === 0 ? 360 : value};
+        if (field === "speed") assignment.mach = null;
+        if (field === "mach") assignment.speed = null;
+        publishRadarTrack(stream, call, assignment);
         return;
     }
     if (action === "assume" && !track) publishRadarTrack(stream, call, current);
@@ -158,12 +164,13 @@ async function verifyPilot(res, message) {
         roster(res.stream);
     } catch { send(res,"pilotStatus","Roblox profile unavailable. Try again shortly."); }
 }
-function subscribe(res, stream, station, airport, region) {
+function subscribe(res, stream, station, airport, region, frequency) {
     res.stream = stream;
     res.peerId = randomUUID();
     res.pilot = station === "PILOT";
     res.airport = airport;
     res.region = region;
+    res.frequency = /^(?:11[89]|12\d|13[0-6])\.\d{3}$/.test(frequency || "") ? frequency : null;
     res.on("error", () => res.terminate());
     res.on("message", (raw, binary) => {
         if (binary) return;
@@ -228,7 +235,7 @@ server.on("upgrade", (req, connection, head) => {
     const params = new URLSearchParams(query);
     radarSockets.handleUpgrade(req, connection, head, client => {
         subscribe(client, params.get("stream") === "event" ? "event" : "main", params.get("station"),
-            params.get("airport"), params.get("region"));
+            params.get("airport"), params.get("region"), params.get("frequency"));
     });
 });
 

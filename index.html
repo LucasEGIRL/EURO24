@@ -190,6 +190,32 @@
         #radarActions[data-mode="handoff"] summary:hover { background:#27524a; }
         #radarActions[data-mode="handoff"] details button { padding-left:19px; color:#b0d7d0; }
         #radarActions[data-mode="handoff"] p { padding:5px 7px; color:#a4bfbc; }
+        #radarActions[data-mode="picker"] { width:min(174px, 94vw); padding:4px; background:#142c29; }
+        #radarActions[data-mode="picker"] header { background:#23504a; padding:2px 4px; }
+        #radarActions .radarChoices { max-height:min(200px, 32vh); overflow:auto; scrollbar-width:thin; }
+        #radarActions .radarChoices button { display:block; width:100%; text-align:left; padding:2px 5px; border:0; }
+        #radarActions .radarChoices button:hover, #radarActions .radarChoices button:focus-visible { background:#3a6158; }
+        #radarActions .radarChoices button[data-current] { color:#ffdd88; }
+        #radarActions[data-mode="picker"] form { display:flex; flex-wrap:wrap; gap:4px; }
+        #radarActions[data-mode="picker"] form label { width:100%; }
+        #radarActions[data-mode="picker"] form input { font:inherit; }
+        .aircraftMarker[data-unassumed] .aircraftImage { visibility:hidden; }
+        .aircraftMarker[data-unassumed] .aircraftIcon::after {
+            content:""; position:absolute; inset:7px; border:1px solid #d5dad6; transform:rotate(45deg);
+            background:radial-gradient(circle, #d5dad6 1px, #192120 1px);
+        }
+        .aircraftMarker[data-unassumed] .aircraftIcon.emergency::after { border-color:#ff867c; }
+        .aircraftMarker[data-unassumed] .aircraftLabel { color:#b8c2be; }
+        #flightPlanDialog { width:min(465px, 94vw); color:#e4eeeb; background:#192626; border:1px solid #66827d; }
+        #flightPlanDialog::backdrop { background:#0008; }
+        #flightPlanDialog header, #flightPlanDialog footer {
+            display:flex; justify-content:space-between; align-items:center; gap:8px;
+        }
+        #flightPlanDialog .planFields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:9px 0; }
+        #flightPlanDialog label { display:grid; gap:3px; }
+        #flightPlanDialog label:has(textarea) { grid-column:1 / -1; }
+        #flightPlanDialog :is(input,textarea) { min-width:0; width:100%; color:inherit; background:#253535; border:1px solid #5b7873; }
+        .departure-table .planLevel { padding:0 3px; font:inherit; color:#aeedda; background:transparent; border:0; cursor:pointer; }
         #handoverInbox { position:fixed; z-index:11; top:36px; right:12px; max-width:min(325px, 90vw); padding:7px; }
         #handoverInbox article { padding:5px; }
         #handoverInbox button { margin:4px 4px 0 0; }
@@ -586,6 +612,9 @@
                 <label>Airport<select id="groundAirport"></select></label>
                 <label>Position<select id="positionChoice"></select></label>
                 <label hidden>Callsign<input id="callsign" hidden maxlength="24" autocomplete="off" placeholder="ITKO_APP"></label>
+                <label id="stationFrequencyField" hidden>Frequency (MHz)
+                    <input id="stationFrequency" disabled inputmode="decimal" pattern="(?:11[89]|12[0-9]|13[0-6])[.][0-9]{3}" placeholder="123.450">
+                </label>
                 <label><input id="pilotMode" type="checkbox"> Pilot</label>
                 <label><input id="observer" type="checkbox"> Observer</label>
             </div>
@@ -1865,7 +1894,7 @@ function updateAircraft() {
         <div><input name="flightrules" aria-label="Flight rules" placeholder="RULES"><input name="flightlevel" aria-label="Flight level" placeholder="FL"></div>
         <div><input name="route" aria-label="Route" placeholder="ROUTE"><input name="remarks" aria-label="Remarks" placeholder="REMARKS"></div>
         <div><div class="stripSquawk"><input name="squawk" aria-label="Local squawk" title="Four digits, 0 to 7" pattern="[0-7]{4}" maxlength="4" placeholder="SQWK"><button type="button" id="generateSquawk" aria-label="Generate squawk">Gen</button></div><span id="stripState" role="status"></span></div>
-        <div class="stripActions"><button>Save</button><button type="button" id="restorePlan" title="Restore latest filed plan">Reset</button></div>
+        <div class="stripActions"><button>Save</button><button type="button" id="stripPlan">Plan</button><button type="button" id="restorePlan" title="Restore latest filed plan">Reset</button></div>
         <button id="closeStrip" type="button" aria-label="Close flight strip">&times;</button>
     </div>
     <div id="stripInfo"></div>
@@ -1921,10 +1950,28 @@ function updateAircraft() {
     <div class="observed"><span id="airborneTelemetry"></span><span id="airborneRoute"></span></div>
     <div class="assignments">
         <button id="airborneHeading" type="button" title="Assign heading (H)">HDG</button>
+        <button id="airborneLevel" type="button" title="Assign temporary flight level (L)">CFL</button>
         <button id="airborneSpeed" type="button" title="Assign speed (S)">SPD</button>
         <button id="airborneTransfer" type="button" title="Handover (T)">XFER</button>
+        <button id="airbornePlan" type="button" title="Edit local flight plan (F)">FPL</button>
     </div>
 </section>
+<dialog id="flightPlanDialog" aria-labelledby="flightPlanTitle">
+    <form id="flightPlanForm">
+        <header><strong id="flightPlanTitle">Flight plan</strong><button id="flightPlanClose" type="button" aria-label="Close">×</button></header>
+        <div class="planFields">
+            <label>Aircraft<input name="aircraft" maxlength="24"></label>
+            <label>Rules<input name="flightrules" maxlength="12"></label>
+            <label>Departure<input name="departing" maxlength="4"></label>
+            <label>Arrival<input name="arriving" maxlength="4"></label>
+            <label>Cruise level<input name="flightlevel" maxlength="12" placeholder="FL330"></label>
+            <label>Squawk<input name="squawk" pattern="[0-7]{4}" maxlength="4"></label>
+            <label>Route<textarea name="route" rows="2" maxlength="500"></textarea></label>
+            <label>Remarks<textarea name="remarks" rows="2" maxlength="500"></textarea></label>
+        </div>
+        <footer><small>Local flight-plan edit</small><button>Save plan</button></footer>
+    </form>
+</dialog>
 <section id="radarActions" aria-label="Aircraft actions" hidden></section>
 <section id="handoverInbox" aria-label="Aircraft handovers" hidden>
     <div id="radarOffers"></div>
@@ -1998,13 +2045,16 @@ function updateAircraft() {
         const base = role === "CTR" || code === fir.value ? regions[fir.value][1] : code;
         const name = role === "CUSTOM" ? callsign.value.trim().toUpperCase() :
             role === "PILOT" ? "PILOT" : role === "OBS" ? "ATC24" : code + "_" + role;
-        const frequency = role === "CTR" ? (code === "IRCC" ? "124.850" : null) :
+        const defaultFrequency = role === "CTR" ? (code === "IRCC" ? "124.850" : null) :
             role === "TWR" ? airports[code]?.[1] : role === "GND" ? airports[code]?.[2] : null;
+        const frequency = ["OBS","PILOT"].includes(role) ? null : id("stationFrequency").value.trim() || defaultFrequency;
         return {name, frequency, region:fir.value, code, role, airport:aliases[base] || base};
     }
     function previewStation() {
         const choice = selectedStation();
         const custom = choice.role === "CUSTOM";
+        const frequencyField = id("stationFrequency");
+        frequencyField.disabled = id("stationFrequencyField").hidden = ["OBS","PILOT"].includes(choice.role);
         position.disabled = ["OBS","PILOT"].includes(choice.role);
         callsign.hidden = callsign.labels[0].hidden = !custom;
         callsign.disabled = !custom;
@@ -2027,10 +2077,11 @@ function updateAircraft() {
         if (preferred && regions[fir.value].includes(preferred)) field.value = preferred;
         fillPositions(role);
     }
-    fir.onchange = () => fillAirports();
-    field.onchange = () => fillPositions();
-    position.onchange = previewStation;
+    fir.onchange = () => { id("stationFrequency").value = ""; fillAirports(); };
+    field.onchange = () => { id("stationFrequency").value = ""; fillPositions(); };
+    position.onchange = () => { id("stationFrequency").value = ""; previewStation(); };
     callsign.oninput = previewStation;
+    id("stationFrequency").oninput = previewStation;
     id("observer").onchange = () => { if (id("observer").checked) id("pilotMode").checked = false; previewStation(); };
     id("pilotMode").onchange = () => { if (id("pilotMode").checked) id("observer").checked = false; previewStation(); };
     function openConnect() {
@@ -2297,6 +2348,60 @@ function updateAircraft() {
     const canControlAircraft = call => canControlRadar() &&
         (!radarTracks.has(call) || radarTracks.get(call).owner === radarPeerId);
 
+    const flightPlanDialog = id("flightPlanDialog"), flightPlanForm = id("flightPlanForm");
+    const flightPlanFields = [...flightPlanForm.querySelectorAll("input,textarea")];
+    let activePlanEdit;
+    function openFlightPlan(call, focusCruise = false) {
+        const filed = findPlan(call);
+        const key = filed ? planKey(filed) : keyOf(call);
+        const plan = {...filed, ...edits.get(key), ...drafts.get(key)};
+        const baseline = {};
+        for (const field of flightPlanFields) {
+            field.value = plan[field.name] ?? "";
+            baseline[field.name] = field.value;
+        }
+        activePlanEdit = {call, key, filed, baseline};
+        id("flightPlanTitle").textContent = call + " · Flight plan";
+        flightPlanDialog.showModal();
+        if (focusCruise) flightPlanForm.elements.flightlevel.select();
+    }
+
+    id("flightPlanClose").onclick = () => flightPlanDialog.close();
+    id("stripPlan").onclick = () => openFlightPlan(id("stripCall").textContent, true);
+    flightPlanForm.onsubmit = event => {
+        event.preventDefault();
+        const {call, key, filed, baseline} = activePlanEdit;
+        if (key !== (filed ? planKey(filed) : keyOf(call))) return flightPlanDialog.close();
+        const patch = {};
+        for (const field of flightPlanFields) {
+            if (field.value === baseline[field.name]) continue;
+            patch[field.name] = field.value.trim();
+            if (["departing","arriving","flightrules","flightlevel"].includes(field.name)) {
+                patch[field.name] = patch[field.name].toUpperCase();
+            }
+        }
+        if (Object.keys(patch).length) {
+            const existing = edits.get(key);
+            edits.set(key, {callsign:filed?.callsign || call, realcallsign:filed?.realcallsign || call,
+                filed:filed?.filed || existing?.filed || Date.now(), ...existing, ...patch});
+            const draft = drafts.get(key);
+            if (draft) {
+                for (const name of Object.keys(patch)) delete draft[name];
+                if (!Object.keys(draft).length) drafts.delete(key);
+            }
+            if (selected) fillStrip();
+            renderFlights();
+            refreshAirborneCard();
+        }
+        flightPlanDialog.close();
+    };
+
+    function refreshRadarSymbols() {
+        for (const [call, marker] of aircraftMarkers) {
+            marker.toggleAttribute("data-unassumed", isAirborne(call) && !radarTracks.has(call));
+        }
+    }
+
     function radarNotice(message) {
         clearTimeout(radarStatusTimer);
         id("radarStatus").textContent = message;
@@ -2330,7 +2435,8 @@ function updateAircraft() {
         for (const [call, track] of pendingRadarOffers()) {
             const row = document.createElement("article");
             const heading = document.createElement("strong");
-            heading.textContent = call + " · Handover from " + track.station;
+            heading.textContent = call + " · Handover from " + track.station +
+                (track.offer.frequency ? " → " + track.offer.frequency : "");
             row.append(heading, document.createElement("br"),
                 radarButton("Assume", () => radarCommand("accept", call)),
                 radarButton("Decline", () => radarCommand("decline", call)));
@@ -2347,7 +2453,8 @@ function updateAircraft() {
             return;
         }
         if (airborneCard.parentElement !== marker) marker.append(airborneCard);
-        const aircraft = aircraftData[call], track = radarTracks.get(call), plan = findPlan(call);
+        const aircraft = aircraftData[call], track = radarTracks.get(call), filed = findPlan(call);
+        const plan = {...filed, ...edits.get(filed ? planKey(filed) : keyOf(call))};
         id("airborneCall").textContent = call;
         id("airborneOwner").textContent = track?.station || "";
         id("airborneType").textContent = plan?.aircraft || aircraft.aircraftType || "";
@@ -2358,8 +2465,12 @@ function updateAircraft() {
         id("airborneRoute").textContent = route;
         id("airborneRoute").title = route;
         id("airborneHeading").textContent = "H" + (track?.heading == null ? "—" : String(track.heading).padStart(3,"0"));
-        id("airborneSpeed").textContent = "S" + (track?.speed == null ? "—" : track.speed);
-        id("airborneHeading").disabled = id("airborneSpeed").disabled = !canControlAircraft(call);
+        id("airborneLevel").textContent = "C" + (track?.level == null ? "—" : String(track.level).padStart(3,"0"));
+        id("airborneSpeed").textContent = track?.mach != null ? "M" + (track.mach / 100).toFixed(2) :
+            "S" + (track?.speed == null ? "—" : track.speed);
+        id("airbornePlan").textContent = plan.flightlevel ? "FPL " + plan.flightlevel : "FPL";
+        id("airborneHeading").disabled = id("airborneLevel").disabled =
+            id("airborneSpeed").disabled = !canControlAircraft(call);
         id("airborneTransfer").textContent = track?.offer ? "PENDING" : "XFER";
         const markerBounds = marker.getBoundingClientRect();
         const mapBounds = map.getBoundingClientRect();
@@ -2381,48 +2492,86 @@ function updateAircraft() {
         return {x:rect.right+4, y:rect.top};
     }
 
-    function beginRadarActions(call, mode = "assignment") {
+    function beginRadarActions(call, mode = "assignment", title = "") {
         radarActions.dataset.mode = mode;
         const header = document.createElement("header");
         const heading = document.createElement("strong");
         heading.textContent = call;
-        if (mode === "handoff") header.append("Handoff", heading);
+        if (title) header.append(title + " ", heading);
+        else if (mode === "handoff") header.append("Handoff", heading);
         else header.append(heading);
         radarActions.replaceChildren(header);
     }
 
-    function openRadarAssignment(call, field) {
+    function openRadarAssignment(call, field, point) {
         if (!isAirborne(call) || !canControlAircraft(call)) return;
-        beginRadarActions(call);
+        point ||= radarPoint(call);
+        const settings = {
+            heading:{title:"Heading", min:0, max:360, step:5},
+            level:{title:"Temp flight level", min:0, max:600, step:10},
+            speed:{title:"Speed (KT)", min:0, max:999, step:10},
+            mach:{title:"Mach", min:.1, max:2, step:.01}
+        }[field];
+        beginRadarActions(call, "picker", settings.title);
         const form = document.createElement("form"), label = document.createElement("label");
         const input = document.createElement("input"), submit = document.createElement("button");
         const value = radarTracks.get(call)?.[field];
-        label.textContent = field === "heading" ? "Heading (degrees)" : "Speed (knots)";
+        const display = number => field === "mach" ? "M" + (number / 100).toFixed(2) :
+            field === "level" ? "FL" + String(number).padStart(3,"0") :
+            field === "heading" ? String(number).padStart(3,"0") + "°" : number + " KT";
+        const assign = number => {
+            radarCommand("assign", call, {field, value:number});
+            radarActions.hidden = true;
+        };
+        if (field === "speed" || field === "mach") {
+            radarActions.append(radarButton(field === "speed" ? "Use Mach" : "Use knots", () =>
+                openRadarAssignment(call, field === "speed" ? "mach" : "speed", point)));
+        }
+        const choices = document.createElement("div");
+        choices.className = "radarChoices";
+        const start = field === "mach" ? 10 : settings.min;
+        const end = field === "mach" ? 200 : settings.max;
+        const step = field === "mach" ? 1 : settings.step;
+        const values = Array.from({length:Math.floor((end-start)/step)+1}, (_, index) => start+index*step);
+        if (field !== "heading") values.reverse();
+        for (const number of values) {
+            const option = radarButton(display(number), () => assign(number));
+            option.dataset.value = number;
+            option.toggleAttribute("data-current", number === value);
+            choices.append(option);
+        }
+        radarActions.append(choices);
+        label.textContent = "Enter value";
         input.type = "number";
-        input.min = "0";
-        input.max = field === "heading" ? "360" : "999";
+        input.min = settings.min;
+        input.max = settings.max;
+        input.step = field === "mach" ? ".01" : "1";
         input.required = true;
-        input.value = value ?? "";
+        input.value = value == null ? "" : field === "mach" ? value / 100 : value;
         submit.textContent = "Assign";
         form.onsubmit = event => {
             event.preventDefault();
-            radarCommand("assign", call, {field, value:input.valueAsNumber});
-            radarActions.hidden = true;
+            assign(field === "mach" ? Math.round(input.valueAsNumber * 100) : input.valueAsNumber);
         };
         label.append(input);
-        form.append(label, submit, radarButton("Clear", () => {
-            radarCommand("assign", call, {field, value:null});
-            radarActions.hidden = true;
-        }));
+        form.append(label, submit, radarButton("Clear", () => assign(null)));
         radarActions.append(form);
-        positionRadarActions(radarPoint(call));
-        input.focus();
-        input.select();
+        positionRadarActions(point);
+        const aircraft = aircraftData[call];
+        const observed = {heading:aircraft.heading, level:aircraft.altitude / 100,
+            speed:aircraft.groundSpeed ?? aircraft.speed, mach:78}[field];
+        const center = value ?? (Number.isFinite(observed) ? observed : start);
+        const nearestIndex = Math.max(0, Math.min(choices.children.length-1, Math.round((center-start)/step)));
+        const nearest = choices.children[field === "heading" ? nearestIndex : choices.children.length-1-nearestIndex];
+        choices.scrollTop = nearest.offsetTop - choices.offsetTop - choices.clientHeight / 2 + nearest.offsetHeight / 2;
+        input.focus({preventScroll:true});
     }
 
     function openRadarTransfer(call, point = radarPoint(call)) {
         if (!isAirborne(call)) return;
+        const wasOpen = radarActions.dataset.call === call && radarActions.querySelector("details")?.open;
         beginRadarActions(call, "handoff");
+        radarActions.dataset.call = call;
         const track = radarTracks.get(call);
         const note = text => {
             const line = document.createElement("p");
@@ -2434,34 +2583,36 @@ function updateAircraft() {
             radarActions.hidden = true;
         });
         if (track?.offer && track.offer.to === radarPeerId) {
-            radarActions.append(action("Assume handover", "accept"), action("Decline", "decline"));
+            radarActions.append(action("Assume", "accept"), action("Refuse", "decline"));
         } else if (canControlAircraft(call)) {
             if (!track) radarActions.append(action("Assume aircraft", "assume"));
             if (track?.offer) {
                 radarActions.append(action("Cancel handover to " + track.offer.station, "cancel"));
             } else {
-                const destination = String(findPlan(call)?.arriving || "").toUpperCase();
+                const filed = findPlan(call);
+                const destination = String(edits.get(filed ? planKey(filed) : keyOf(call))?.arriving ?? filed?.arriving ?? "").toUpperCase();
                 const destinationRegion = Object.keys(regions).find(code => regions[code].slice(1).includes(destination));
                 const priority = peer => peer.airport === destination && /_(APP|TWR)$/.test(peer.name) ? 0 :
                     peer.region === destinationRegion && /_CTR$/.test(peer.name) ? 1 :
                     peer.region === session?.region && /_CTR$/.test(peer.name) ? 2 : 3;
-                const peers = radarPeers.filter(peer => peer.id !== radarPeerId)
+                const peers = radarPeers.filter(peer => peer.id !== radarPeerId && peer.frequency)
                     .sort((a,b) => priority(a)-priority(b) || a.name.localeCompare(b.name));
                 const suggested = peers[0];
                 if (suggested && priority(suggested) < 3) {
-                    radarActions.append(action("Transfer → " + suggested.name, "offer", {to:suggested.id}));
+                    radarActions.append(action("Transfer " + suggested.frequency + " " + suggested.name, "offer", {to:suggested.id}));
                 }
                 if (peers.length) {
                     const manual = document.createElement("details");
+                    manual.open = Boolean(wasOpen);
                     const summary = document.createElement("summary");
-                    summary.textContent = "Choose station ›";
-                    manual.append(summary, ...peers.map(peer => action(peer.name, "offer", {to:peer.id})));
+                    summary.textContent = "Next controller ›";
+                    manual.append(summary, ...peers.map(peer => action(peer.frequency + "  " + peer.name, "offer", {to:peer.id})));
                     manual.ontoggle = () => {
                         if (manual.isConnected && !radarActions.hidden) positionRadarActions(point);
                     };
                     radarActions.append(manual);
                 } else {
-                    note("No other EURO24 ATC stations connected.");
+                    note("No connected ATC frequencies available.");
                 }
             }
             if (track) radarActions.append(action("Release aircraft", "release"));
@@ -2485,8 +2636,10 @@ function updateAircraft() {
         if (isAirborne(call)) openRadarTransfer(call, {x:event.clientX, y:event.clientY});
     });
     id("airborneHeading").onclick = () => openRadarAssignment(hoveredAircraft, "heading");
-    id("airborneSpeed").onclick = () => openRadarAssignment(hoveredAircraft, "speed");
+    id("airborneLevel").onclick = () => openRadarAssignment(hoveredAircraft, "level");
+    id("airborneSpeed").onclick = () => openRadarAssignment(hoveredAircraft, radarTracks.get(hoveredAircraft)?.mach == null ? "speed" : "mach");
     id("airborneTransfer").onclick = () => openRadarTransfer(hoveredAircraft);
+    id("airbornePlan").onclick = () => openFlightPlan(hoveredAircraft, true);
     document.addEventListener("pointerdown", event => {
         if (!event.target.closest("#radarActions,#airborneCard")) radarActions.hidden = true;
     });
@@ -2499,8 +2652,10 @@ function updateAircraft() {
             radarCommand("accept", pendingRadarOffers()[0][0]);
         } else if (call && isAirborne(call)) {
             if (key === "h") openRadarAssignment(call, "heading");
-            if (key === "s") openRadarAssignment(call, "speed");
+            if (key === "l") openRadarAssignment(call, "level");
+            if (key === "s") id("airborneSpeed").click();
             if (key === "t") openRadarTransfer(call);
+            if (key === "f") openFlightPlan(call, true);
         }
     });
 
@@ -2513,6 +2668,7 @@ function updateAircraft() {
         id("radarStatus").textContent = "";
         refreshRadarOffers();
         refreshAirborneCard();
+        refreshRadarSymbols();
     }
     const lists = ["departure","arrival"];
     function localCodes() {
@@ -2550,7 +2706,7 @@ function updateAircraft() {
                 row.toggleAttribute("data-edited",edits.has(planKey(plan)));
                 row.onclick = () => openStrip(callsign);
                 row.onkeydown = e => {
-                    if (e.key === "Enter" || e.key === " ") {
+                    if (e.target === row && (e.key === "Enter" || e.key === " ")) {
                         e.preventDefault();
                         openStrip(callsign);
                     }
@@ -2558,6 +2714,13 @@ function updateAircraft() {
                 for (const cell of [new Date(plan.filed).toISOString().slice(11,16), callsign,
                     plan.aircraft, plan.departing, plan.arriving, plan.flightrules,
                     plan.flightlevel, state, plan.route]) row.insertCell().textContent = cell ?? "-";
+                const cruise = radarButton(plan.flightlevel || "—", event => {
+                    event.stopPropagation();
+                    openFlightPlan(callsign, true);
+                });
+                cruise.className = "planLevel";
+                cruise.title = "Edit cruise level for " + callsign;
+                row.cells[6].replaceChildren(cruise);
                 row.cells[2].title = plan.aircraft || "";
                 row.cells[8].title = plan.route || "";
                 fragment.append(row);
@@ -2682,6 +2845,7 @@ function updateAircraft() {
         const chatName = session.role === "OBS" ? "ATC24 OBS" : session.name;
         const protocol = location.protocol === "https:" ? "wss:" : "ws:";
         const params = new URLSearchParams({stream:server.value,station:chatName,airport:session.airport,region:session.region});
+        if (session.frequency) params.set("frequency", session.frequency);
         const feed = new WebSocket(protocol + "//" + location.host + "/ws?" + params);
         source = feed;
         const handlers = new Map();
@@ -2730,12 +2894,20 @@ function updateAircraft() {
             id("pilotVerifyOpen").hidden = true;
         });
         on("stations", chatSession.roster);
-        on("radarControllers", data => { radarPeers = data; });
+        on("radarControllers", data => {
+            radarPeers = data;
+            const call = radarActions.dataset.call;
+            if (!radarActions.hidden && radarActions.dataset.mode === "handoff" && isAirborne(call)) {
+                const bounds = radarActions.getBoundingClientRect();
+                openRadarTransfer(call, {x:bounds.left, y:bounds.top});
+            }
+        });
         on("radarSnapshot", data => {
             radarTracks.clear();
             for (const [call, track] of data) radarTracks.set(call, track);
             refreshRadarOffers();
             refreshAirborneCard();
+            refreshRadarSymbols();
         });
         on("radarTrack", ({call, track}) => {
             const previous = radarTracks.get(call);
@@ -2748,6 +2920,7 @@ function updateAircraft() {
             }
             refreshRadarOffers();
             refreshAirborneCard();
+            refreshRadarSymbols();
         });
         on("radarStatus", radarNotice);
         on("private", chatSession.receive);
@@ -2757,6 +2930,7 @@ function updateAircraft() {
             aircraftData = frame.aircraft;
             updateAircraft();
             refreshAirborneCard();
+            refreshRadarSymbols();
             status(frame.fallback ? "POLLING" : "LIVE", true);
             if (selected) { fillStrip(); highlightStrip(); }
             count.textContent = aircraftMarkers.size + " ACFT";
