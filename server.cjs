@@ -49,6 +49,83 @@ function roster(stream) {
         ...stations,
         ...(localControllers(peer, peers).length ? [{id:"local-atc", name:"Local ATC"}] : [])
     ]);
+    broadcast("radarControllers", peers.filter(isRadarController).map(peer => ({
+        id:peer.peerId, name:peer.station, airport:peer.airport, region:peer.region
+    })), stream);
+}
+
+const radarTracks = {main:new Map(), event:new Map()};
+function isRadarController(peer) {
+    return peer.readyState === 1 && !peer.pilot && /_(CTR|APP|DEP|TWR|GND)$/.test(peer.station || "");
+}
+
+function publishRadarTrack(stream, call, track) {
+    const records = radarTracks[stream];
+    if (track) records.set(call, track);
+    else records.delete(call);
+    broadcast("radarTrack", {call, track}, stream);
+}
+
+function handleRadarCommand(peer, {action, call, to, field, value}) {
+    const report = message => send(peer, "radarStatus", message);
+    if (!isRadarController(peer)) return report("Connect as an ATC station to use radar controls.");
+    if (typeof call !== "string" || call.length > 32) return;
+    const stream = peer.stream;
+    const frame = traffic[stream];
+    const aircraft = frame && Object.hasOwn(frame.aircraft, call) && frame.aircraft[call];
+    if (!aircraft || aircraft.isOnGround !== false || Date.now() - frame.received > 15000) {
+        return report("This aircraft is no longer on the airborne radar.");
+    }
+
+    const track = radarTracks[stream].get(call);
+    if (action === "accept" || action === "decline") {
+        if (track?.offer?.to !== peer.peerId || track.offer.expires <= Date.now()) {
+            return report("This handover is no longer available.");
+        }
+        publishRadarTrack(stream, call, {...track, offer:null,
+            ...(action === "accept" ? {owner:peer.peerId, station:peer.station} : {})});
+        for (const controller of clients) {
+            if (controller.peerId === track.owner) send(controller, "radarStatus",
+                call + (action === "accept" ? " assumed by " : " declined by ") + peer.station);
+        }
+        return;
+    }
+    if (track && track.owner !== peer.peerId) return report("This aircraft is controlled by " + track.station + ".");
+    const current = track || {owner:peer.peerId, station:peer.station, heading:null, speed:null, offer:null};
+    if (action === "offer") {
+        if (current.offer) return report("A handover is already pending.");
+        const target = [...clients].find(candidate => candidate !== peer && candidate.stream === stream &&
+            candidate.peerId === to && isRadarController(candidate));
+        if (!target) return report("That station is no longer connected.");
+        publishRadarTrack(stream, call, {...current, offer:{to, station:target.station, expires:Date.now()+60000}});
+        return report("Handover offered to " + target.station + " for " + call + ".");
+    }
+    if (action === "cancel" && current.offer) {
+        publishRadarTrack(stream, call, {...current, offer:null});
+        return;
+    }
+    if (action === "assign") {
+        const limit = field === "heading" ? 360 : field === "speed" ? 999 : 0;
+        if (!limit || (value !== null && (!Number.isInteger(value) || value < 0 || value > limit))) {
+            return report("Enter a heading from 000 to 360 or a speed from 0 to 999 knots.");
+        }
+        publishRadarTrack(stream, call, {...current, [field]:field === "heading" && value === 0 ? 360 : value});
+        return;
+    }
+    if (action === "assume" && !track) publishRadarTrack(stream, call, current);
+    if (action === "release" && track) publishRadarTrack(stream, call, null);
+}
+
+function expireRadarTracks(stream, disconnected) {
+    const frame = traffic[stream];
+    for (const [call, track] of radarTracks[stream]) {
+        if (track.owner === disconnected ||
+            (frame && (!Object.hasOwn(frame.aircraft, call) || frame.aircraft[call]?.isOnGround !== false))) {
+            publishRadarTrack(stream, call, null);
+        } else if (track.offer && (track.offer.to === disconnected || track.offer.expires <= Date.now())) {
+            publishRadarTrack(stream, call, {...track, offer:null});
+        }
+    }
 }
 function localControllers(sender, peers) {
     return peers.filter(c => c !== sender && c.readyState === 1 && !c.pilot && (
@@ -92,6 +169,7 @@ function subscribe(res, stream, station, airport, region) {
         if (binary) return;
         let message;
         try { message = JSON.parse(raw.toString()); } catch { return; }
+        if (message?.type === "radarCommand") return handleRadarCommand(res, message);
         if (["pilotChallenge","pilotVerify"].includes(message?.type)) return void verifyPilot(res,message);
         if (!res.station || message?.type !== "private" || typeof message.id !== "number") return;
         const {id, to, text} = message;
@@ -105,6 +183,7 @@ function subscribe(res, stream, station, airport, region) {
     clients.add(res);
     res.on("close", () => {
         clients.delete(res);
+        expireRadarTracks(stream, res.peerId);
         if (res.station) roster(stream);
     });
     if (!res.pilot && station && /^[A-Z0-9_ .-]{1,24}$/.test(station)) {
@@ -115,6 +194,7 @@ function subscribe(res, stream, station, airport, region) {
     }
     send(res, "traffic", traffic[stream]);
     send(res, "plans", [...plans[stream].values()]);
+    send(res, "radarSnapshot", [...radarTracks[stream]]);
     send(res, "controllers", positions);
     send(res, "atis", [...atis.values()]);
 }
@@ -156,6 +236,7 @@ function setTraffic(stream, data, timestamp, fallback = false) {
     if (!data || Array.isArray(data) || typeof data !== "object") return;
     const time = Date.parse(timestamp);
     traffic[stream] = { aircraft:data, fallback, time:Number.isFinite(time) ? time : Date.now(), received:Date.now() };
+    expireRadarTracks(stream);
     broadcast("traffic", traffic[stream], stream);
 }
 
@@ -277,6 +358,7 @@ server.listen(port, bindHost, () => {
         const now = Date.now();
         if (socket && now - lastFrame > 20000) socket.close();
         for (const stream of streams) {
+            expireRadarTracks(stream);
             if (traffic[stream] && now - traffic[stream].received > 12000) {
                 traffic[stream] = null;
                 broadcast("traffic", null, stream);
