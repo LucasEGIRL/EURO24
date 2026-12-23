@@ -109,16 +109,18 @@
 
         .aircraftLabel {
             position: absolute;
-            top: 27px;
-            left: 50%;
-            transform: translateX(-50%);
-            white-space: nowrap;
-            color: white;
-            font: 11px monospace;
-            text-shadow: 1px 1px 3px black;
-            background: rgba(0, 0, 0, 0.65);
-            padding: 2px 4px;
-            border-radius: 3px;
+            top: -25px;
+            left: 37px;
+            white-space: pre;
+            color: #b2c4c0;
+            font: 11px/1.12 Consolas, monospace;
+            letter-spacing: .03em;
+            text-shadow: 0 1px 2px #151b1b;
+        }
+        .aircraftLabel::before {
+            content:""; position:absolute; left:-26px; top:35px; width:27px;
+            border-top:1px solid currentColor; transform:rotate(-25deg);
+            transform-origin:left center; opacity:.65; pointer-events:none;
         }
         #radarActions, #handoverInbox {
             color:#e4eeeb; background:#172224; border:1px solid #6d8584;
@@ -205,7 +207,7 @@
             background:radial-gradient(circle, #d5dad6 1px, #192120 1px);
         }
         .aircraftMarker[data-unassumed] .aircraftIcon.emergency::after { border-color:#ff867c; }
-        .aircraftMarker[data-unassumed] .aircraftLabel { color:#b8c2be; }
+        .aircraftMarker[data-unassumed] .aircraftLabel { color:#9daaa6; }
         #flightPlanDialog { width:min(465px, 94vw); color:#e4eeeb; background:#192626; border:1px solid #66827d; }
         #flightPlanDialog::backdrop { background:#0008; }
         #flightPlanDialog header, #flightPlanDialog footer {
@@ -537,7 +539,7 @@
         #wxBar .primary { color:#ffaa63; }
         .aircraftMarker { pointer-events:auto; cursor:pointer; }
         .aircraftMarker[data-selected], .aircraftMarker:hover { z-index:2; }
-        .aircraftMarker[data-selected] .aircraftLabel, .aircraftMarker:hover .aircraftLabel { background:#08463b; color:#ffda8b; }
+        .aircraftMarker[data-selected] .aircraftLabel, .aircraftMarker:hover .aircraftLabel { color:#ffda8b; }
         .aircraftMarker[data-selected] .aircraftIcon { outline:1px solid #ffda8b; border-radius:50%; }
         #flightLists tr[data-filed] { cursor:pointer; }
         #flightLists tr[data-selected] { background:#155448; }
@@ -1851,16 +1853,13 @@ function updateAircraft() {
 
         // Aircraft information
 
-        const altitude = aircraft.altitude ?? "?";
-
-        const speed =
-            aircraft.groundSpeed ??
-            aircraft.speed ??
-            "?";
-
-
-        marker.querySelector(".aircraftLabel").textContent =
-            `${callsign} | ${altitude} FT | ${Number.isFinite(speed) ? Math.round(speed) : "?"} KTS`;
+        const altitude = Number.isFinite(aircraft.altitude) ? Math.round(aircraft.altitude / 100) : null;
+        const heading = Number.isFinite(aircraft.heading) ? Math.round(aircraft.heading) : null;
+        const speed = aircraft.groundSpeed ?? aircraft.speed;
+        const compact = value => value == null ? "---" : value < 0 ? String(value) : String(value).padStart(3, "0");
+        const label = marker.querySelector(".aircraftLabel");
+        label.textContent = `${callsign}\n${compact(altitude)}  ${compact(heading)}°\n${Number.isFinite(speed) ? Math.round(speed) + " KT" : "--- KT"}`;
+        label.title = `${callsign} · ${aircraft.altitude ?? "Unknown"} ft`;
 
     }
 
