@@ -4,7 +4,14 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { randomUUID } = require("node:crypto");
 const { WebSocketServer } = require("ws");
-const port = 8424;
+const renderHostname = process.env.RENDER_EXTERNAL_HOSTNAME;
+const port = renderHostname ? Number(process.env.PORT || 10000) : 8424;
+const bindHost = renderHostname ? "0.0.0.0" : "127.0.0.1";
+const allowedOrigins = new Map([
+    ["127.0.0.1:" + port, "http://127.0.0.1:" + port],
+    ["localhost:" + port, "http://localhost:" + port]
+]);
+if (renderHostname) allowedOrigins.set(renderHostname, "https://" + renderHostname);
 const api = "https://24data.ptfs.app";
 const clients = new Set();
 const streams = ["main", "event"];
@@ -119,7 +126,7 @@ const assets = new Map([
 const types = {".html":"text/html; charset=utf-8", ".png":"image/png",
     ".svg":"image/svg+xml", ".md":"text/plain; charset=utf-8"};
 const server = http.createServer((req, res) => {
-    if (!["127.0.0.1:" + port, "localhost:" + port].includes(req.headers.host)) return res.writeHead(403).end();
+    if (!allowedOrigins.has(req.headers.host)) return res.writeHead(403).end();
     if (req.method !== "GET") return res.writeHead(405).end();
     const route = req.url.split("?")[0];
     const file = assets.get(route);
@@ -133,9 +140,8 @@ const server = http.createServer((req, res) => {
 
 const radarSockets = new WebSocketServer({noServer:true, maxPayload:4096});
 server.on("upgrade", (req, connection, head) => {
-    const host = req.headers.host;
-    if (!["127.0.0.1:" + port, "localhost:" + port].includes(host) ||
-        req.headers.origin !== "http://" + host) return connection.destroy();
+    const allowedOrigin = allowedOrigins.get(req.headers.host);
+    if (!allowedOrigin || req.headers.origin !== allowedOrigin) return connection.destroy();
     const [route, query] = req.url.split("?");
     if (route !== "/ws") return connection.destroy();
     const params = new URLSearchParams(query);
@@ -241,8 +247,8 @@ function connect() {
         retry = Math.min(60000, retry * 2);
     };
 }
-server.listen(port, "127.0.0.1", () => {
-    console.log("Euro24 running at http://127.0.0.1:" + port);
+server.listen(port, bindHost, () => {
+    console.log("Euro24 listening on " + bindHost + ":" + port);
     connect();
     setInterval(() => {
         const now = Date.now();
