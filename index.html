@@ -79,14 +79,16 @@
         }
         #separationLabels { z-index:3; }
         #separationLines line { vector-effect:non-scaling-stroke; }
-        .separationTrack { stroke:white; stroke-width:2.5px; }
-        .separationLink { stroke:#d4e5e0; stroke-width:1px; stroke-dasharray:4 4; }
+        .separationTrack { stroke:#71e4df; stroke-width:1.75px; }
+        .separationLink { stroke:#9ab6b7; stroke-width:1.25px; stroke-dasharray:4 4; }
+        .separationPair { marker-start:url(#separationEndpoint); marker-end:url(#separationEndpoint); }
         .separationLabel {
-            position:absolute; pointer-events:auto; white-space:nowrap; cursor:pointer;
+            position:absolute; pointer-events:auto; white-space:pre; cursor:pointer;
             transform:translate(-50%, -50%) scale(var(--separation-scale, 1));
-            border:1px solid #91a6a0; border-radius:3px; padding:3px 6px;
-            color:white; background:#162522; font:bold 11px Consolas, monospace;
+            border:1px solid transparent; padding:1px 4px; color:#f6de78; background:#131a1cdb;
+            font:bold 11px/1.1 Consolas, monospace; text-align:center;
         }
+        .separationLabel:hover, .separationLabel:focus-visible { border-color:#c7ae58; }
 
         .aircraftIcon {
             width: 22px;
@@ -124,9 +126,10 @@
         }
         #airborneCard {
             display:none; position:absolute; left:38px; top:-31px; min-width:max-content;
-            color:#9aefeb; font:13px/1.13 Consolas, "Courier New", monospace;
+            color:#87dedc; font:12px/1.16 Consolas, "Courier New", monospace;
             letter-spacing:.025em; text-shadow:0 1px 2px #101c20, 0 0 4px #101c20;
-            cursor:default;
+            cursor:default; padding:3px 5px; background:#101a1adc;
+            border-left:1px solid #68b7b9;
         }
         #airborneCard::before {
             content:""; position:absolute; left:-17px; top:0; width:17px; height:48px;
@@ -147,9 +150,12 @@
         .aircraftMarker:hover > #airborneCard, .aircraftMarker:focus-within > #airborneCard { display:grid; gap:2px; }
         .aircraftMarker:hover:has(> #airborneCard) > .aircraftLabel,
         .aircraftMarker:focus-within:has(> #airborneCard) > .aircraftLabel { visibility:hidden; }
-        #airborneCard header, #airborneCard .assignments { display:flex; align-items:baseline; gap:1ch; }
+        #airborneCard header, #airborneCard .assignments, #airborneCard .observed {
+            display:flex; align-items:baseline; gap:1ch;
+        }
         #airborneCall { color:#c1fcf8; }
         #airborneOwner { color:#e6c690; }
+        #airborneType { color:#b5cbc9; }
         #airborneRoute { max-width:32ch; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
         #airborneRoute:empty { display:none; }
         #airborneCard button {
@@ -167,6 +173,23 @@
         #radarActions > button { width:100%; text-align:left; }
         #radarActions label { display:grid; gap:5px; }
         #radarActions input { width:100%; }
+        #radarActions[data-mode="handoff"] {
+            width:min(210px, 95vw); padding:0 0 3px; background:#102422; border-color:#527471;
+        }
+        #radarActions[data-mode="handoff"] > header {
+            display:flex; justify-content:space-between; gap:6px; padding:3px 6px;
+            background:#183d39; border-bottom:1px solid #50746d; color:#a0d8cf;
+            font-size:11px; letter-spacing:.035em;
+        }
+        #radarActions[data-mode="handoff"] > :is(button,details,p) { margin:0; }
+        #radarActions[data-mode="handoff"] button, #radarActions[data-mode="handoff"] summary {
+            display:block; width:100%; border:0; padding:4px 7px; color:#d5eeea;
+            text-align:left; background:transparent; font:inherit; cursor:pointer;
+        }
+        #radarActions[data-mode="handoff"] button:hover, #radarActions[data-mode="handoff"] button:focus-visible,
+        #radarActions[data-mode="handoff"] summary:hover { background:#27524a; }
+        #radarActions[data-mode="handoff"] details button { padding-left:19px; color:#b0d7d0; }
+        #radarActions[data-mode="handoff"] p { padding:5px 7px; color:#a4bfbc; }
         #handoverInbox { position:fixed; z-index:11; top:36px; right:12px; max-width:min(325px, 90vw); padding:7px; }
         #handoverInbox article { padding:5px; }
         #handoverInbox button { margin:4px 4px 0 0; }
@@ -452,31 +475,37 @@
         #flightLists td { border-right:1px solid #414845; }
         #flightLists tbody tr:hover { background:#185243; }
         #flightLists td:nth-child(2) { color:#b5ffd9; }
-        #scopeLists { right:9px; width:258px; display:flex; flex-direction:column; gap:13px; }
-        #scopeLists details { pointer-events:auto; min-height:0; overflow:auto; background:#202322eb; padding:3px 6px 5px; scrollbar-width:thin; scrollbar-color:#597569 #222; }
-        #scopeLists summary { cursor:pointer; font-weight:bold; list-style:none; color:#fff; }
+        #scopeLists { right:9px; width:237px; display:flex; flex-direction:column; gap:6px; }
+        #scopeLists details {
+            pointer-events:auto; min-height:0; overflow:auto; background:#181d1df2;
+            border:1px solid #4e6d69; scrollbar-width:thin; scrollbar-color:#597569 #222;
+        }
+        #scopeLists summary {
+            cursor:pointer; font-weight:bold; list-style:none; color:#d4e8e4;
+            background:#173732; padding:2px 6px; border-bottom:1px solid #3e615b;
+        }
         #scopeLists summary::after { content:"+"; float:right; color:#9ab7af; }
         #scopeLists details[open] summary::after { content:"−"; }
         #scopeLists button { padding:0 5px; background:#2b302f; border:1px solid #525b57; color:#d5d9d7; font: bold 12px/17px Consolas,monospace; }
         #scopeLists button:hover, #scopeLists button[aria-pressed=true] { background:#094438; color:#b6ffdc; border-color:#4c8977; }
-        #stationRows, #weatherRows { color:#b2b9b6; margin-top:4px; }
+        #stationRows, #weatherRows { color:#b2b9b6; padding:3px 6px 5px; line-height:1.2; }
         #stationRows { max-height:26dvh; overflow:auto; scrollbar-width:thin; }
-        #stationRows div { display:grid; grid-template-columns:68px 1fr 54px; gap:3px; }
-        #stationRows div:hover { background:#334c43; }
-        #stationRows span { text-overflow:ellipsis; white-space:nowrap; overflow:hidden; }
-        #stationRows b, #weatherRows b { color:#a0e8ce; }
-        #stationRows span:last-child { text-align:right; }
+        #stationRows div { display:grid; grid-template-columns:1ch minmax(0,1fr) 7ch; gap:4px; color:#e8d77e; }
+        #stationRows div:hover, #weatherRows .metarRow:hover { background:#243633; }
+        #stationRows :is(b,span) { text-overflow:ellipsis; white-space:nowrap; overflow:hidden; }
+        #stationRows .nearby { color:#fff0a5; }
+        #stationRows span:last-child { text-align:right; color:#b5b28a; }
         #scopeLists small { color:#a6b0ac; font-weight:normal; }
-        #stationFilters { display:flex; align-items:center; gap:3px; margin:4px 0; }
+        #stationFilters { display:flex; align-items:center; gap:3px; margin:3px 6px 0; }
         #stationSmart { color:#b7cfc9; user-select:none; margin-left:3px; font-size:11px; }
         #stationTotal { margin-left:auto; color:#b7cfc9; }
-        #stationRows div { padding:2px 3px; border-left:2px solid #53605e; background:#262c2b; margin-bottom:1px; }
-        #stationRows .nearby { border-color:#74d7b1; background:#103d35; }
-        #stationRows .nearby b { color:#fff; }
-        #stationRows span:last-child { color:#dae4e0; }
-        #weatherRows div { padding:2px 0; border-top:1px solid #39423e; }
-        #weatherRows span { float:right; color:#ddb579; }
-        #weatherRows p { margin:0; color:#eee; overflow-wrap:anywhere; }
+        #weatherRows .metarRow {
+            display:grid; grid-template-columns:1.5ch 4ch minmax(9ch,1fr) 5ch; gap:5px;
+            color:#82dad6; white-space:nowrap;
+        }
+        #weatherRows .metarRow span:first-child { color:#adc9c6; }
+        #weatherRows .metarRow span:last-child { text-align:right; }
+        #weatherRows .atisRunways { margin:0 0 1px 2ch; color:#b1c7bb; font-size:10px; }
         .strip #wxBar { flex:1 0 152px; min-width:0; padding:0; overflow-x:auto; scrollbar-width:none; justify-content:flex-start; gap:4px; background:#111b19; }
         #wxBar span { font:12px Tahoma,sans-serif; background:#094438; color:#fff; height:100%; padding:0 6px; display:flex; align-items:center; min-width:150px; flex:1 0 auto; border:1px outset #32645a; }
         #wxBar .primary { color:#ffaa63; }
@@ -616,7 +645,11 @@
                 </g>
             </svg>
             <div id="airports" aria-hidden="true"></div>
-            <svg id="separationLines" aria-hidden="true"></svg>
+            <svg id="separationLines" aria-hidden="true">
+                <defs><marker id="separationEndpoint" viewBox="0 0 8 8" refX="4" refY="4" markerWidth="7" markerHeight="7">
+                    <rect x="1" y="1" width="6" height="6" fill="#141e20" stroke="#76d8d6"/>
+                </marker></defs>
+            </svg>
             <div
                 class="aircraftLayer"
                 id="aircraftLayer">
@@ -1594,7 +1627,7 @@ function updateSeparations() {
         positionLine(tracks[1], b, projectAircraft(cpa.second));
         const seconds = Math.round(cpa.seconds);
         const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-        label.textContent = `CPA ≈ ${cpa.distance.toFixed(1)} NM · ${seconds ? time : "NOW"}`;
+        label.textContent = `${cpa.distance.toFixed(1)} NM\n${seconds ? time : "NOW"} CPA`;
     }
 }
 
@@ -1605,13 +1638,13 @@ function addSeparation(first, second) {
     const label = document.createElement("button");
     label.type = "button";
     label.className = "separationLabel";
-    label.title = `${first} / ${second} · Double-click to remove`;
+    label.title = `${first} / ${second} · Estimated closest approach · Double-click to remove`;
     label.ondblclick = event => {
         event.stopPropagation();
         removeSeparation(key);
     };
     separationLabels.append(label);
-    separations.set(key, {calls, label, link:separationLine("separationLink"),
+    separations.set(key, {calls, label, link:separationLine("separationLink separationPair"),
         tracks:[separationLine("separationTrack"), separationLine("separationTrack")]});
     updateSeparations();
 }
@@ -1869,7 +1902,7 @@ function updateAircraft() {
 </div>
 <aside id="scopeLists" aria-label="Stations and weather">
     <details open>
-        <summary>Station List</summary>
+        <summary>Controllers</summary>
         <div id="stationFilters">
             <button id="stationAll" aria-pressed="true" title="All staffed positions">A</button>
             <button id="stationGround" aria-pressed="false" title="Ground controllers only">G</button>
@@ -1879,13 +1912,13 @@ function updateAircraft() {
         <div id="stationRows">Not connected</div>
     </details>
     <details open>
-        <summary>METAR List <small>ATIS WX</small></summary>
+        <summary>METAR <small>WIND / QNH</small></summary>
         <div id="weatherRows">Not connected</div>
     </details>
 </aside>
 <section id="airborneCard" aria-label="Airborne aircraft">
-    <header><strong id="airborneCall"></strong><span id="airborneTelemetry"></span><span id="airborneOwner"></span></header>
-    <div id="airborneRoute"></div>
+    <header><strong id="airborneCall"></strong><span id="airborneOwner"></span><span id="airborneType"></span></header>
+    <div class="observed"><span id="airborneTelemetry"></span><span id="airborneRoute"></span></div>
     <div class="assignments">
         <button id="airborneHeading" type="button" title="Assign heading (H)">HDG</button>
         <button id="airborneSpeed" type="button" title="Assign speed (S)">SPD</button>
@@ -2317,10 +2350,11 @@ function updateAircraft() {
         const aircraft = aircraftData[call], track = radarTracks.get(call), plan = findPlan(call);
         id("airborneCall").textContent = call;
         id("airborneOwner").textContent = track?.station || "";
+        id("airborneType").textContent = plan?.aircraft || aircraft.aircraftType || "";
         const speed = aircraft.groundSpeed ?? aircraft.speed;
         const heading = Number.isFinite(aircraft.heading) ? Math.round(aircraft.heading) + "°" : "—";
         id("airborneTelemetry").textContent = `${aircraft.altitude ?? "—"}FT ${Number.isFinite(speed) ? Math.round(speed) + "KT" : "—"} ${heading}`;
-        const route = [aircraft.aircraftType, plan?.route || plan?.departing, plan?.arriving].filter(Boolean).join(" ");
+        const route = [plan?.route || plan?.departing, plan?.arriving].filter(Boolean).join(" ");
         id("airborneRoute").textContent = route;
         id("airborneRoute").title = route;
         id("airborneHeading").textContent = "H" + (track?.heading == null ? "—" : String(track.heading).padStart(3,"0"));
@@ -2347,10 +2381,14 @@ function updateAircraft() {
         return {x:rect.right+4, y:rect.top};
     }
 
-    function beginRadarActions(call) {
+    function beginRadarActions(call, mode = "assignment") {
+        radarActions.dataset.mode = mode;
+        const header = document.createElement("header");
         const heading = document.createElement("strong");
         heading.textContent = call;
-        radarActions.replaceChildren(heading);
+        if (mode === "handoff") header.append("Handoff", heading);
+        else header.append(heading);
+        radarActions.replaceChildren(header);
     }
 
     function openRadarAssignment(call, field) {
@@ -2384,8 +2422,13 @@ function updateAircraft() {
 
     function openRadarTransfer(call, point = radarPoint(call)) {
         if (!isAirborne(call)) return;
-        beginRadarActions(call);
+        beginRadarActions(call, "handoff");
         const track = radarTracks.get(call);
+        const note = text => {
+            const line = document.createElement("p");
+            line.textContent = text;
+            radarActions.append(line);
+        };
         const action = (label, command, options) => radarButton(label, () => {
             radarCommand(command, call, options);
             radarActions.hidden = true;
@@ -2404,15 +2447,26 @@ function updateAircraft() {
                     peer.region === session?.region && /_CTR$/.test(peer.name) ? 2 : 3;
                 const peers = radarPeers.filter(peer => peer.id !== radarPeerId)
                     .sort((a,b) => priority(a)-priority(b) || a.name.localeCompare(b.name));
-                for (const [index, peer] of peers.entries()) {
-                    radarActions.append(action((index === 0 && priority(peer) < 3 ? "Suggested: " : "Handover to ") +
-                        peer.name, "offer", {to:peer.id}));
+                const suggested = peers[0];
+                if (suggested && priority(suggested) < 3) {
+                    radarActions.append(action("Transfer → " + suggested.name, "offer", {to:suggested.id}));
                 }
-                if (!peers.length) radarActions.append(document.createTextNode("No other EURO24 ATC stations connected."));
+                if (peers.length) {
+                    const manual = document.createElement("details");
+                    const summary = document.createElement("summary");
+                    summary.textContent = "Choose station ›";
+                    manual.append(summary, ...peers.map(peer => action(peer.name, "offer", {to:peer.id})));
+                    manual.ontoggle = () => {
+                        if (manual.isConnected && !radarActions.hidden) positionRadarActions(point);
+                    };
+                    radarActions.append(manual);
+                } else {
+                    note("No other EURO24 ATC stations connected.");
+                }
             }
             if (track) radarActions.append(action("Release aircraft", "release"));
         } else {
-            radarActions.append(document.createTextNode(track ? "Controlled by " + track.station : "Connect as ATC to assume or hand over."));
+            note(track ? "Controlled by " + track.station : "Connect as ATC to assume or hand over.");
         }
         positionRadarActions(point);
         radarActions.querySelector("button")?.focus({preventScroll:true});
@@ -2543,9 +2597,11 @@ function updateAircraft() {
             const code = p.airport + "_" + p.position;
             const freq = p.position === "GND" ? airports[p.airport]?.[2] :
                 p.position === "TWR" ? airports[p.airport]?.[1] : p.airport === "IRCC" ? "124.850" : null;
-            row.classList.toggle("nearby",region.includes(p.airport));
-            row.title = code + "  " + p.holder;
-            for (const [tag, value] of [["b",code],["span",p.holder],["span",freq || "—"]]) {
+            const nearby = region.includes(p.airport);
+            row.classList.toggle("nearby",nearby);
+            row.title = [code, p.holder, freq].filter(Boolean).join(" · ");
+            row.setAttribute("aria-label", row.title);
+            for (const [tag, value] of [["span",nearby ? "›" : ""],["b",code],["span",freq || ""]]) {
                 const part = document.createElement(tag);
                 part.textContent = value;
                 row.append(part);
@@ -2588,14 +2644,15 @@ function updateAircraft() {
             const wx = lines.find(line => /\b(?:\d{3}|VRB)\/?\d{2,3}(?:G\d+)?(?:KT)?\b/i.test(line) &&
                 !/\b(?:RWY|ATIS)\b/i.test(line));
             const section = document.createElement("div");
-            const name = document.createElement("b");
-            name.textContent = code + " " + (report.letter || "");
-            const time = document.createElement("span");
-            time.textContent = lines.join(" ").match(/\b\d{4}Z\b/i)?.[0] || "";
-            const text = document.createElement("p");
-            text.textContent = wx ? wx.replace(/\b(\d{3}|VRB)\/(\d{2,3})(?:KT)?\b/i,"$1$2KT") : "Weather unavailable";
+            const row = document.createElement("div");
+            row.className = "metarRow";
             const wind = wx?.match(/\b(\d{3}|VRB)\/?(\d{2,3}(?:G\d+)?)(?:KT)?\b/i);
-            const pressure = wx?.match(/\b[QA]\d{3,4}\b/i)?.[0];
+            const pressure = lines.join(" ").match(/\b[QA]\d{4}\b/i)?.[0]?.toUpperCase();
+            for (const value of [report.letter || "—", code, wind ? (wind[1]+wind[2]+"KT").toUpperCase() : "—", pressure || "—"]) {
+                const cell = document.createElement("span");
+                cell.textContent = value;
+                row.append(cell);
+            }
             const tile = document.createElement("span");
             tile.textContent = [code, wind && wind[1]+wind[2]+"KT", pressure,
                 code === session.code && runwayText].filter(Boolean).join(" ");
@@ -2603,7 +2660,7 @@ function updateAircraft() {
             tile.classList.toggle("primary",code === session.code);
             bar.append(tile);
             section.title = lines.join("\n");
-            section.append(time,name,text);
+            section.append(row);
             if (runwayText) {
                 const summary = document.createElement("p");
                 summary.className = "atisRunways";
