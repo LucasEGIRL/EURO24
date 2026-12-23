@@ -128,38 +128,38 @@
         }
         #airborneCard {
             display:none; position:absolute; left:38px; top:-31px; min-width:max-content;
-            color:#87dedc; font:12px/1.16 Consolas, "Courier New", monospace;
-            letter-spacing:.025em; text-shadow:0 1px 2px #101c20, 0 0 4px #101c20;
-            cursor:default; padding:3px 5px; background:#101a1adc;
-            border-left:1px solid #68b7b9;
+            color:#83e5e6; font:12px/1.1 Consolas, "Courier New", monospace;
+            text-shadow:0 1px 2px #080f11, 0 0 3px #080f11;
+            cursor:default;
         }
         #airborneCard::before {
             content:""; position:absolute; left:-17px; top:0; width:17px; height:48px;
         }
         #airborneCard::after {
-            content:""; position:absolute; left:-31px; top:29px; width:30px; border-top:1px solid #87d9d4;
-            transform:rotate(-43deg); transform-origin:left center; pointer-events:none;
+            content:""; position:absolute; left:-29px; top:33px; width:28px; border-top:1px solid #80dddd;
+            transform:rotate(-24deg); transform-origin:left center; pointer-events:none;
         }
         #airborneCard[data-left] { left:auto; right:38px; }
         #airborneCard[data-left]::before { left:auto; right:-17px; }
         #airborneCard[data-left]::after {
-            left:auto; right:-31px; transform:rotate(43deg); transform-origin:right center;
+            left:auto; right:-29px; transform:rotate(24deg); transform-origin:right center;
         }
         #airborneCard[data-below] { top:15px; }
         #airborneCard[data-below]::before { top:-15px; }
         #airborneCard[data-below]::after { top:0; transform:rotate(23deg); }
         #airborneCard[data-left][data-below]::after { transform:rotate(-23deg); }
-        .aircraftMarker:hover > #airborneCard, .aircraftMarker:focus-within > #airborneCard { display:grid; gap:2px; }
+        .aircraftMarker:hover > #airborneCard, .aircraftMarker:focus-within > #airborneCard { display:grid; }
         .aircraftMarker:hover:has(> #airborneCard) > .aircraftLabel,
         .aircraftMarker:focus-within:has(> #airborneCard) > .aircraftLabel { visibility:hidden; }
         #airborneCard header, #airborneCard .assignments, #airborneCard .observed {
             display:flex; align-items:baseline; gap:1ch;
         }
-        #airborneCall { color:#c1fcf8; }
-        #airborneOwner { color:#e6c690; }
-        #airborneType { color:#b5cbc9; }
-        #airborneRoute { max-width:32ch; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-        #airborneRoute:empty { display:none; }
+        #airborneCard #airbornePlan { color:#a0f1ee; }
+        #airborneCard #airborneTransfer { color:#edaad6; max-width:11ch; overflow:hidden; text-overflow:ellipsis; }
+        #airborneCard #airborneTransfer[hidden] { display:none; }
+        #airborneCard button[data-assigned] { color:#edaad6; }
+        #airborneRoute { max-width:19ch; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        #airborneRoute:empty, #airborneDestination:empty { display:none; }
         #airborneCard button {
             font:inherit; letter-spacing:inherit; text-shadow:inherit; color:inherit;
             border:0; padding:0; background:none; cursor:pointer;
@@ -1945,14 +1945,13 @@ function updateAircraft() {
     </details>
 </aside>
 <section id="airborneCard" aria-label="Airborne aircraft">
-    <header><strong id="airborneCall"></strong><span id="airborneOwner"></span><span id="airborneType"></span></header>
-    <div class="observed"><span id="airborneTelemetry"></span><span id="airborneRoute"></span></div>
+    <header><button id="airbornePlan" type="button" title="Edit local flight plan (F)"></button>
+        <button id="airborneTransfer" type="button" title="Handover (T)" hidden></button><span id="airborneType"></span></header>
+    <div class="observed"><span id="airborneTelemetry"></span><span id="airborneRoute"></span><span id="airborneDestination"></span></div>
     <div class="assignments">
-        <button id="airborneHeading" type="button" title="Assign heading (H)">HDG</button>
-        <button id="airborneLevel" type="button" title="Assign temporary flight level (L)">CFL</button>
-        <button id="airborneSpeed" type="button" title="Assign speed (S)">SPD</button>
-        <button id="airborneTransfer" type="button" title="Handover (T)">XFER</button>
-        <button id="airbornePlan" type="button" title="Edit local flight plan (F)">FPL</button>
+        <button id="airborneSpeed" type="button" title="Assign speed (S)">---</button>
+        <button id="airborneLevel" type="button" title="Assign temporary flight level (L)">C---</button>
+        <button id="airborneHeading" type="button" title="Assign heading (H)">H---</button>
     </div>
 </section>
 <dialog id="flightPlanDialog" aria-labelledby="flightPlanTitle">
@@ -2454,23 +2453,32 @@ function updateAircraft() {
         if (airborneCard.parentElement !== marker) marker.append(airborneCard);
         const aircraft = aircraftData[call], track = radarTracks.get(call), filed = findPlan(call);
         const plan = {...filed, ...edits.get(filed ? planKey(filed) : keyOf(call))};
-        id("airborneCall").textContent = call;
-        id("airborneOwner").textContent = track?.station || "";
+        id("airbornePlan").textContent = call;
+        id("airbornePlan").title = "Edit local flight plan (F)" + (plan.flightlevel ? " · Cruise " + plan.flightlevel : "");
         id("airborneType").textContent = plan?.aircraft || aircraft.aircraftType || "";
         const speed = aircraft.groundSpeed ?? aircraft.speed;
-        const heading = Number.isFinite(aircraft.heading) ? Math.round(aircraft.heading) + "°" : "—";
-        id("airborneTelemetry").textContent = `${aircraft.altitude ?? "—"}FT ${Number.isFinite(speed) ? Math.round(speed) + "KT" : "—"} ${heading}`;
-        const route = [plan?.route || plan?.departing, plan?.arriving].filter(Boolean).join(" ");
-        id("airborneRoute").textContent = route;
+        const three = value => value < 0 ? String(Math.round(value)) : String(Math.round(value)).padStart(3, "0");
+        id("airborneTelemetry").textContent = Number.isFinite(aircraft.altitude) ? three(aircraft.altitude / 100) : "---";
+        id("airborneTelemetry").title = Number.isFinite(aircraft.altitude) ? aircraft.altitude + " ft" : "Altitude unavailable";
+        const route = String(plan.route || plan.departing || "").trim();
+        const destination = String(plan.arriving || "").trim();
+        const waypoints = route ? route.split(/\s+/) : [];
+        if (destination && waypoints.at(-1)?.toUpperCase() === destination.toUpperCase()) waypoints.pop();
+        id("airborneRoute").textContent = waypoints.join(" ");
         id("airborneRoute").title = route;
-        id("airborneHeading").textContent = "H" + (track?.heading == null ? "—" : String(track.heading).padStart(3,"0"));
-        id("airborneLevel").textContent = "C" + (track?.level == null ? "—" : String(track.level).padStart(3,"0"));
+        id("airborneDestination").textContent = destination;
+        id("airborneHeading").textContent = "H" + (track?.heading == null ?
+            (Number.isFinite(aircraft.heading) ? three(aircraft.heading) : "---") : three(track.heading));
+        id("airborneLevel").textContent = "C" + (track?.level == null ? "---" : three(track.level));
         id("airborneSpeed").textContent = track?.mach != null ? "M" + (track.mach / 100).toFixed(2) :
-            "S" + (track?.speed == null ? "—" : track.speed);
-        id("airbornePlan").textContent = plan.flightlevel ? "FPL " + plan.flightlevel : "FPL";
+            track?.speed != null ? three(track.speed) : Number.isFinite(speed) ? three(speed) : "---";
+        id("airborneHeading").toggleAttribute("data-assigned", track?.heading != null);
+        id("airborneLevel").toggleAttribute("data-assigned", track?.level != null);
+        id("airborneSpeed").toggleAttribute("data-assigned", track?.speed != null || track?.mach != null);
         id("airborneHeading").disabled = id("airborneLevel").disabled =
             id("airborneSpeed").disabled = !canControlAircraft(call);
-        id("airborneTransfer").textContent = track?.offer ? "PENDING" : "XFER";
+        id("airborneTransfer").hidden = !track;
+        id("airborneTransfer").textContent = track?.offer ? "XFR" : track?.station || "";
         const markerBounds = marker.getBoundingClientRect();
         const mapBounds = map.getBoundingClientRect();
         const tagWidth = airborneCard.getBoundingClientRect().width || 260;
