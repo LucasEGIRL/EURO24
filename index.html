@@ -118,19 +118,50 @@
             padding: 2px 4px;
             border-radius: 3px;
         }
-        #airborneCard, #radarActions, #handoverInbox {
+        #radarActions, #handoverInbox {
             color:#e4eeeb; background:#172224; border:1px solid #6d8584;
             font:12px/1.35 Consolas, monospace; box-shadow:0 3px 12px #0009;
         }
-        #airborneCard { display:none; position:absolute; top:-3px; left:20px; width:215px; padding:6px; cursor:default; }
-        .aircraftMarker:hover > #airborneCard { display:grid; gap:4px; }
-        #airborneCard button, #radarActions button, #handoverInbox button {
+        #airborneCard {
+            display:none; position:absolute; left:38px; top:-31px; min-width:max-content;
+            color:#9aefeb; font:13px/1.13 Consolas, "Courier New", monospace;
+            letter-spacing:.025em; text-shadow:0 1px 2px #101c20, 0 0 4px #101c20;
+            cursor:default;
+        }
+        #airborneCard::before {
+            content:""; position:absolute; left:-17px; top:0; width:17px; height:48px;
+        }
+        #airborneCard::after {
+            content:""; position:absolute; left:-31px; top:29px; width:30px; border-top:1px solid #87d9d4;
+            transform:rotate(-43deg); transform-origin:left center; pointer-events:none;
+        }
+        #airborneCard[data-left] { left:auto; right:38px; }
+        #airborneCard[data-left]::before { left:auto; right:-17px; }
+        #airborneCard[data-left]::after {
+            left:auto; right:-31px; transform:rotate(43deg); transform-origin:right center;
+        }
+        #airborneCard[data-below] { top:15px; }
+        #airborneCard[data-below]::before { top:-15px; }
+        #airborneCard[data-below]::after { top:0; transform:rotate(23deg); }
+        #airborneCard[data-left][data-below]::after { transform:rotate(-23deg); }
+        .aircraftMarker:hover > #airborneCard, .aircraftMarker:focus-within > #airborneCard { display:grid; gap:2px; }
+        .aircraftMarker:hover:has(> #airborneCard) > .aircraftLabel,
+        .aircraftMarker:focus-within:has(> #airborneCard) > .aircraftLabel { visibility:hidden; }
+        #airborneCard header, #airborneCard .assignments { display:flex; align-items:baseline; gap:1ch; }
+        #airborneCall { color:#c1fcf8; }
+        #airborneOwner { color:#e6c690; }
+        #airborneRoute { max-width:32ch; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        #airborneRoute:empty { display:none; }
+        #airborneCard button {
+            font:inherit; letter-spacing:inherit; text-shadow:inherit; color:inherit;
+            border:0; padding:0; background:none; cursor:pointer;
+        }
+        #airborneCard button:hover, #airborneCard button:focus-visible { color:#fff; text-decoration:underline; }
+        #airborneCard button:disabled { opacity:.65; cursor:default; text-decoration:none; }
+        #radarActions button, #handoverInbox button {
             color:inherit; background:#263738; border:1px solid #527170; padding:3px 6px; cursor:pointer;
         }
-        #airborneCard button:disabled { opacity:.65; cursor:default; }
-        #airborneCard header, #airborneCard .assignments { display:flex; align-items:center; justify-content:space-between; gap:4px; }
-        #airborneCard strong, #radarActions strong, #handoverInbox strong { color:#b6efda; }
-        #airborneCard .telemetry { color:#aabfbd; }
+        #radarActions strong, #handoverInbox strong { color:#b6efda; }
         #radarActions { position:fixed; z-index:12; width:min(255px, 95vw); max-height:80vh; overflow:auto; padding:7px; }
         #radarActions > * { display:block; margin-bottom:5px; }
         #radarActions > button { width:100%; text-align:left; }
@@ -1853,9 +1884,8 @@ function updateAircraft() {
     </details>
 </aside>
 <section id="airborneCard" aria-label="Airborne aircraft">
-    <header><strong id="airborneCall"></strong><span id="airborneOwner"></span></header>
-    <div id="airborneTelemetry" class="telemetry"></div>
-    <div id="airborneRoute" class="telemetry"></div>
+    <header><strong id="airborneCall"></strong><span id="airborneTelemetry"></span><span id="airborneOwner"></span></header>
+    <div id="airborneRoute"></div>
     <div class="assignments">
         <button id="airborneHeading" type="button" title="Assign heading (H)">HDG</button>
         <button id="airborneSpeed" type="button" title="Assign speed (S)">SPD</button>
@@ -2286,15 +2316,23 @@ function updateAircraft() {
         if (airborneCard.parentElement !== marker) marker.append(airborneCard);
         const aircraft = aircraftData[call], track = radarTracks.get(call), plan = findPlan(call);
         id("airborneCall").textContent = call;
-        id("airborneOwner").textContent = track?.station || "UNASSUMED";
+        id("airborneOwner").textContent = track?.station || "";
         const speed = aircraft.groundSpeed ?? aircraft.speed;
         const heading = Number.isFinite(aircraft.heading) ? Math.round(aircraft.heading) + "°" : "—";
-        id("airborneTelemetry").textContent = `${aircraft.altitude ?? "—"} FT · ${Number.isFinite(speed) ? Math.round(speed) : "—"} KT · ${heading}`;
-        id("airborneRoute").textContent = [aircraft.aircraftType, plan?.departing, plan?.arriving].filter(Boolean).join(" · ");
-        id("airborneHeading").textContent = "HDG " + (track?.heading == null ? "—" : String(track.heading).padStart(3,"0") + "°");
-        id("airborneSpeed").textContent = "SPD " + (track?.speed == null ? "—" : track.speed + " KT");
+        id("airborneTelemetry").textContent = `${aircraft.altitude ?? "—"}FT ${Number.isFinite(speed) ? Math.round(speed) + "KT" : "—"} ${heading}`;
+        const route = [aircraft.aircraftType, plan?.route || plan?.departing, plan?.arriving].filter(Boolean).join(" ");
+        id("airborneRoute").textContent = route;
+        id("airborneRoute").title = route;
+        id("airborneHeading").textContent = "H" + (track?.heading == null ? "—" : String(track.heading).padStart(3,"0"));
+        id("airborneSpeed").textContent = "S" + (track?.speed == null ? "—" : track.speed);
         id("airborneHeading").disabled = id("airborneSpeed").disabled = !canControlAircraft(call);
         id("airborneTransfer").textContent = track?.offer ? "PENDING" : "XFER";
+        const markerBounds = marker.getBoundingClientRect();
+        const mapBounds = map.getBoundingClientRect();
+        const tagWidth = airborneCard.getBoundingClientRect().width || 260;
+        airborneCard.toggleAttribute("data-left", markerBounds.right + tagWidth + 34 > mapBounds.right &&
+            markerBounds.left - tagWidth - 34 > mapBounds.left);
+        airborneCard.toggleAttribute("data-below", markerBounds.top - 36 < mapBounds.top);
     }
 
     function positionRadarActions(point) {
