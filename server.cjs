@@ -226,7 +226,13 @@ const server = http.createServer((req, res) => {
 
 const radarSockets = new WebSocketServer({noServer:true, maxPayload:4096});
 server.on("upgrade", (req, connection, head) => {
-    const allowedOrigin = allowedOrigins.get(req.headers.host);
+    // Render's proxy can preserve the public host in x-forwarded-host while
+    // the Node process receives an internal Host header. Validate against the
+    // public host when present so browser WebSocket upgrades are accepted.
+    const forwardedHost = String(req.headers["x-forwarded-host"] || "").split(",")[0].trim();
+    const requestHost = forwardedHost || req.headers.host;
+    const originHost = (() => { try { return new URL(req.headers.origin || "").host; } catch { return ""; } })();
+    const allowedOrigin = allowedOrigins.get(requestHost) || allowedOrigins.get(originHost);
     if (!allowedOrigin || req.headers.origin !== allowedOrigin) return connection.destroy();
     const [route, query] = req.url.split("?");
     if (route !== "/ws") return connection.destroy();
