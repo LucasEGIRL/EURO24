@@ -573,6 +573,10 @@
         .strip #wxBar { flex:1 0 152px; min-width:0; padding:0; overflow-x:auto; scrollbar-width:none; justify-content:flex-start; gap:4px; background:#111b19; }
         #wxBar span { font:12px Tahoma,sans-serif; background:#094438; color:#fff; height:100%; padding:0 6px; display:flex; align-items:center; min-width:150px; flex:1 0 auto; border:1px outset #32645a; }
         #wxBar .primary { color:#ffaa63; }
+        #metarButton { min-width:52px; }
+        #metarMenu { position:absolute; right:8px; top:27px; z-index:8; padding:5px; background:#10231f; border:1px solid #527b70; color:#d9ffef; font:12px Consolas,monospace; }
+        #metarMenu label { display:block; padding:3px 5px; white-space:nowrap; cursor:pointer; }
+        #metarMenu label:hover { background:#1b493e; }
         .aircraftMarker { pointer-events:auto; cursor:pointer; }
         .aircraftMarker[data-selected], .aircraftMarker:hover { z-index:2; }
         .aircraftMarker[data-selected] .aircraftLabel, .aircraftMarker:hover .aircraftLabel { color:#ffda8b; }
@@ -634,8 +638,10 @@
                 <svg viewBox="0 0 18 18"><path d="M1 13h4v4H1zM5 13l6-6M9 2h8v5H9z"/></svg>
             </button>
             <button id="leaderLength" class="stack" title="Change leader-line length">LINE<br>+</button>
+            <button id="metarButton" title="Choose METAR airports">METAR</button>
             <div id="wxBar" aria-label="Airport weather"></div>
         </div>
+        <div id="metarMenu" hidden aria-label="METAR airport selection"></div>
         <button id="wideTop" title="Fit map width" aria-label="Fit map width"><svg viewBox="0 0 18 18"><path d="M1 2v14m16-14v14M3 9h12M6 6 3 9l3 3m6-6 3 3-3 3"/></svg></button>
         <button id="fitTop" title="Fit world" aria-label="Fit world"><svg viewBox="0 0 18 18"><path d="M2 2h14v14H2zM5 5h8v8H5z"/></svg></button>
         <button id="screen" title="Toggle fullscreen" aria-label="Toggle fullscreen"><svg viewBox="0 0 18 18"><path d="M2 7V2h5m4 0h5v5M2 11v5h5m4 0h5v-5"/></svg></button>
@@ -1994,10 +2000,7 @@ function updateAircraft() {
         <div id="chatPeers"></div>
         <div id="stationRows">Not connected</div>
     </details>
-    <details open>
-        <summary>METAR <small>WIND / QNH</small></summary>
-        <div id="weatherRows">Not connected</div>
-    </details>
+    <div id="weatherRows" hidden>Not connected</div>
 </aside>
 <section id="airborneCard" aria-label="Airborne aircraft">
     <header><button id="airbornePlan" type="button" title="Edit local flight plan (F)"></button>
@@ -2035,7 +2038,8 @@ function updateAircraft() {
     const id = key => document.getElementById(key);
     const server = id("serverChoice");
     const count = id("trafficCount");
-    let source, plans = [], controllers = null, lastUpdate = 0;
+    let source, plans = [], controllers = null, lastUpdate = 0, latestWeather = null;
+    let selectedMetars = new Set();
 
     const toolbar = document.querySelector(".strip");
     toolbar.addEventListener("wheel", event => {
@@ -3080,6 +3084,7 @@ function updateAircraft() {
     }
 
     function showWeather(data) {
+        latestWeather = data;
         syncRunwayReports(session && !["OBS","PILOT"].includes(session.role) ? localCodes() : [], data);
         const body = id("weatherRows");
         const bar = id("wxBar");
@@ -3090,7 +3095,18 @@ function updateAircraft() {
             return;
         }
         const order = [...new Set([...localCodes(),...regions[session.region].slice(1)])];
+        if (!selectedMetars.size) selectedMetars = new Set(order);
+        selectedMetars = new Set(order.filter(code => selectedMetars.has(code)));
+        const metarMenu = id("metarMenu");
+        metarMenu.replaceChildren();
         for (const code of order) {
+            const label = document.createElement("label"), checkbox = document.createElement("input");
+            checkbox.type = "checkbox"; checkbox.checked = selectedMetars.has(code);
+            checkbox.onchange = () => { checkbox.checked ? selectedMetars.add(code) : selectedMetars.delete(code); showWeather(latestWeather); };
+            label.append(checkbox, " ", code); metarMenu.append(label);
+        }
+        for (const code of order) {
+            if (!selectedMetars.has(code)) continue;
             const report = data.find(item => item.airport === code);
             if (!report) continue;
             const lines = report.lines?.length ? report.lines : (report.content || "").split("\n");
@@ -3234,6 +3250,13 @@ function updateAircraft() {
                     row.cells[7].textContent = flightStatus(row.cells[1].textContent, row.dataset.filed);
                 }
             }
+    id("metarButton").onclick = event => {
+        event.stopPropagation();
+        id("metarMenu").hidden = !id("metarMenu").hidden;
+    };
+    document.addEventListener("pointerdown", event => {
+        if (!event.target.closest("#metarMenu,#metarButton")) id("metarMenu").hidden = true;
+    });
         });
         on("plans", data => { plans = data; if (selected) fillStrip(); renderFlights(); refreshAirborneCard(); });
         on("controllers", showControllers);
