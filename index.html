@@ -792,6 +792,7 @@
         </footer>
     </section>
 
+<script>window.showGroundTraffic = true;</script>
 <script>
 let chatSession, sendChatFrame;
 let messageId = 0;
@@ -1886,7 +1887,7 @@ function updateAircraft() {
         marker.style.left = point.x + "px";
         marker.style.top = point.y + "px";
         marker.toggleAttribute("data-ground", aircraft.isOnGround === true);
-        marker.hidden = aircraft.isOnGround === true && !showGroundTraffic;
+        marker.hidden = aircraft.isOnGround === true && !window.showGroundTraffic;
 
 
         // Aircraft image
@@ -2056,7 +2057,7 @@ function updateAircraft() {
     const count = id("trafficCount");
     let source, plans = [], controllers = null, lastUpdate = 0, latestWeather = null;
     // Shared with the earlier traffic-rendering script block.
-    var showGroundTraffic = true;
+    window.showGroundTraffic = true;
     let selectedMetars = new Set();
 
     const toolbar = document.querySelector(".strip");
@@ -3287,9 +3288,9 @@ function updateAircraft() {
         id("metarMenu").hidden = !id("metarMenu").hidden;
     };
     id("groundTraffic").onclick = () => {
-        showGroundTraffic = !showGroundTraffic;
-        id("groundTraffic").setAttribute("aria-pressed", showGroundTraffic);
-        id("groundTraffic").textContent = showGroundTraffic ? "GROUND" : "GROUND\nOFF";
+        window.showGroundTraffic = !window.showGroundTraffic;
+        id("groundTraffic").setAttribute("aria-pressed", window.showGroundTraffic);
+        id("groundTraffic").textContent = window.showGroundTraffic ? "GROUND" : "GROUND\nOFF";
         updateAircraft();
     };
     document.addEventListener("pointerdown", event => {
