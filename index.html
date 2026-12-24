@@ -259,8 +259,8 @@
         }
         .aircraftMarker[data-unassumed] .aircraftImage { visibility:hidden; }
         .aircraftMarker[data-unassumed] .aircraftIcon::after {
-            content:""; position:absolute; inset:7px; border:1px solid #d5dad6; transform:rotate(45deg);
-            background:radial-gradient(circle, #d5dad6 1px, #192120 1px);
+            content:""; position:absolute; inset:7px; border:1px solid #d5dad6; transform:none;
+            background:transparent;
         }
         .aircraftMarker[data-unassumed] .aircraftIcon.emergency::after { border-color:#ff867c; }
         .aircraftMarker[data-unassumed] .aircraftLabel { color:#9daaa6; }
@@ -2256,6 +2256,7 @@ function updateAircraft() {
         marker.style.left = point.x + "px";
         marker.style.top = point.y + "px";
         marker.toggleAttribute("data-ground", aircraft.isOnGround === true);
+        marker.toggleAttribute("data-unassumed", aircraft.isOnGround === false && !radarTracks.has(callsign));
         marker.hidden = aircraft.isOnGround === true && !window.showGroundTraffic;
 
 
@@ -2490,6 +2491,10 @@ function updateAircraft() {
         // Keep local tower/ground positions available even when their FIR
         // metadata is missing, but reject known controllers in distant FIRs.
         if (peer.region && allowed.has(peer.region)) return true;
+        const peerCode = String(peer.name || "").toUpperCase().split("_")[0];
+        const peerRegion = Object.keys(regions).find(code =>
+            regions[code].slice(1).includes(peer.airport) || regions[code].slice(1).includes(peerCode));
+        if (peerRegion && allowed.has(peerRegion)) return true;
         const localAirports = regions[session.region].slice(1);
         return Boolean(peer.airport && localAirports.includes(peer.airport));
     }
@@ -3196,7 +3201,7 @@ function updateAircraft() {
             const priority = peer => peer.airport === destination && /_(APP|TWR)$/.test(peer.name) ? 0 :
                 peer.region === destinationRegion && /_CTR$/.test(peer.name) ? 1 :
                 peer.region === session?.region && /_CTR$/.test(peer.name) ? 2 : 3;
-            return radarPeers.filter(peer => peer.id !== radarPeerId && peer.frequency &&
+            return radarPeers.filter(peer => peer.id !== radarPeerId &&
                 isNearbyHandoffPeer(peer) && isCompatibleHandoffRole(peer))
                 .sort((a,b) => priority(a)-priority(b) || a.name.localeCompare(b.name));
         };
@@ -3209,7 +3214,7 @@ function updateAircraft() {
             const choices = document.createElement("div");
             choices.className = "handoffChoices";
             for (const peer of peers) {
-                choices.append(action(peer.frequency + "  " + peer.name, "offer", {to:peer.id}));
+                choices.append(action((peer.frequency ? peer.frequency + "  " : "") + peer.name, "offer", {to:peer.id}));
             }
             manual.append(summary, choices);
             manual.ontoggle = () => {

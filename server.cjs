@@ -96,11 +96,12 @@ function handleRadarCommand(peer, {action, call, to, field, value}) {
     if (action === "offer") {
         if (current.offer) return report("A handover is already pending.");
         const target = [...clients].find(candidate => candidate !== peer && candidate.stream === stream &&
-            candidate.peerId === to && isRadarController(candidate) && candidate.frequency);
-        if (!target) return report("That station or frequency is no longer available.");
+            candidate.peerId === to && isRadarController(candidate));
+        if (!target) return report("That controller is no longer available.");
         publishRadarTrack(stream, call, {...current, offer:{to, station:target.station,
             frequency:target.frequency, expires:Date.now()+60000}});
-        return report("Handover offered to " + target.station + " on " + target.frequency + " for " + call + ".");
+        return report("Handover offered to " + target.station +
+            (target.frequency ? " on " + target.frequency : "") + " for " + call + ".");
     }
     if (action === "cancel" && current.offer) {
         publishRadarTrack(stream, call, {...current, offer:null});
