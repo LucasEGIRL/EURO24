@@ -1892,6 +1892,19 @@ function renderProcedureLayer(layer, sectorSvg) {
     let fixesVisible = true;
     let selectedSids = new Set();
     let selectedStars = new Set();
+    let airportFilter = null;
+    const visibleProcedures = (kind) => {
+        const list = kind === "sid" ? catalogue.sids : catalogue.stars;
+        return airportFilter ? list.filter(item => item.airport === airportFilter) : list;
+    };
+    window.setProcedureAirport = airport => {
+        airportFilter = /^[A-Z0-9]{4}$/.test(String(airport || "").toUpperCase()) ?
+            String(airport).toUpperCase() : null;
+        selectedSids = restoreSelection("sid", visibleProcedures("sid"));
+        selectedStars = restoreSelection("star", visibleProcedures("star"));
+        buildProcedureMenu();
+        drawProcedures();
+    };
 
     const pointFor = name => {
         const key = String(name || "").toUpperCase();
@@ -2005,8 +2018,8 @@ function renderProcedureLayer(layer, sectorSvg) {
     }
     function drawProcedures() {
         procedureSvg.replaceChildren();
-        for (const procedure of catalogue.sids) if (selectedSids.has(procedure.id)) drawProcedure(procedure, "sid");
-        for (const procedure of catalogue.stars) if (selectedStars.has(procedure.id)) drawProcedure(procedure, "star");
+        for (const procedure of visibleProcedures("sid")) if (selectedSids.has(procedure.id)) drawProcedure(procedure, "sid");
+        for (const procedure of visibleProcedures("star")) if (selectedStars.has(procedure.id)) drawProcedure(procedure, "star");
         const count = selectedSids.size + selectedStars.size;
         procedureButton.textContent = count ? "SID/STAR " + count : "SID/STAR OFF";
     }
@@ -2026,11 +2039,11 @@ function renderProcedureLayer(layer, sectorSvg) {
     function buildProcedureMenu() {
         const escape = value => String(value || "").replace(/[&<>"]/g, char =>
             ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[char]));
-        menu.innerHTML = '<div class="procedureHead"><span>SID / STAR overlays</span><button type="button" id="closeProcedureMenu">X</button></div>' +
+        menu.innerHTML = '<div class="procedureHead"><span>SID / STAR' + (airportFilter ? " - " + airportFilter : "") + '</span><button type="button" id="closeProcedureMenu">X</button></div>' +
             '<div class="procedureTools"><button type="button" data-action="all-sid">ALL SIDS</button><button type="button" data-action="none-sid">NO SIDS</button><button type="button" data-action="all-star">ALL STARS</button><button type="button" data-action="none-star">NO STARS</button></div>';
         for (const [kind, list, selected, title] of [
-            ["sid", catalogue.sids, selectedSids, "SIDS"],
-            ["star", catalogue.stars, selectedStars, "STARS"]
+            ["sid", visibleProcedures("sid"), selectedSids, "SIDS"],
+            ["star", visibleProcedures("star"), selectedStars, "STARS"]
         ]) {
             const group = document.createElement("div");
             group.className = "procedureGroup";
@@ -2051,7 +2064,7 @@ function renderProcedureLayer(layer, sectorSvg) {
             const target = kind === "sid" ? selectedSids : selectedStars;
             target.clear();
             if (button.dataset.action.startsWith("all")) {
-                for (const item of kind === "sid" ? catalogue.sids : catalogue.stars) target.add(item.id);
+                for (const item of visibleProcedures(kind)) target.add(item.id);
             }
             buildProcedureMenu(); drawProcedures(); saveSelection();
         });
@@ -2083,8 +2096,8 @@ function renderProcedureLayer(layer, sectorSvg) {
                     chartFixes.set(String(fix.identifier).toUpperCase(), projectAircraft({x:fix.convertedX,y:fix.convertedY}));
                 }
             }
-            selectedSids = restoreSelection("sid", catalogue.sids);
-            selectedStars = restoreSelection("star", catalogue.stars);
+            selectedSids = restoreSelection("sid", visibleProcedures("sid"));
+            selectedStars = restoreSelection("star", visibleProcedures("star"));
             buildProcedureMenu(); drawProcedures();
         } catch (error) {
             menu.innerHTML = '<div class="procedureHead"><span>SID / STAR data unavailable</span><button type="button" id="closeProcedureMenu">X</button></div>';
@@ -2632,6 +2645,8 @@ function updateAircraft() {
     id("connectForm").onsubmit = event => {
         event.preventDefault();
         session = selectedStation();
+        window.setProcedureAirport(["OBS","PILOT"].includes(session.role) ? null :
+            session.code === session.region ? session.airport : session.code);
         syncRunwayReports(["OBS","PILOT"].includes(session.role) ? [] : localCodes(), null, true);
         ground = !["OBS","PILOT"].includes(session.role);
         groundPose = null;
@@ -2649,6 +2664,7 @@ function updateAircraft() {
         source?.close();
         source = null;
         session = null;
+        window.setProcedureAirport(null);
         closeStrip();
         edits.clear();
         drafts.clear();
