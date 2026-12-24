@@ -263,15 +263,6 @@
         }
         .aircraftMarker[data-unassumed] .aircraftIcon.emergency::after { border-color:#ff867c; }
         .aircraftMarker[data-unassumed] .aircraftLabel { color:#9daaa6; }
-        #flightPlanDialog { width:min(465px, 94vw); color:#e4eeeb; background:#192626; border:1px solid #66827d; }
-        #flightPlanDialog::backdrop { background:#0008; }
-        #flightPlanDialog header, #flightPlanDialog footer {
-            display:flex; justify-content:space-between; align-items:center; gap:8px;
-        }
-        #flightPlanDialog .planFields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:9px 0; }
-        #flightPlanDialog label { display:grid; gap:3px; }
-        #flightPlanDialog label:has(textarea) { grid-column:1 / -1; }
-        #flightPlanDialog :is(input,textarea) { min-width:0; width:100%; color:inherit; background:#253535; border:1px solid #5b7873; }
         .departure-table .planLevel { padding:0 3px; font:inherit; color:#aeedda; background:transparent; border:0; cursor:pointer; }
         #handoverInbox { position:fixed; z-index:11; top:36px; right:12px; max-width:min(325px, 90vw); padding:7px; }
         #handoverInbox article { padding:5px; }
@@ -636,21 +627,32 @@
         #flightLists tr[data-filed] { cursor:pointer; }
         #flightLists tr[data-selected] { background:#155448; }
         #flightLists tr[data-edited] td:nth-child(2)::after { content:" *"; color:#ffbd75; }
-        #flightStrip { position:absolute; bottom:var(--console-height); width:100%; z-index:3; overflow:auto; background:#343233; color:#eee; font:11px/15px Consolas, monospace; border-top:2px solid #69837b; padding:2px 4px; }
-        body:has(#flightStrip:not([hidden])) :is(#flightLists,#scopeLists) { bottom:calc(var(--console-height) + 72px); }
-        .stripFields { display:grid; grid-template-columns:145px 55px 69px minmax(180px,1fr) 102px 57px 22px; min-width:630px; }
-        .stripFields > div { min-width:0; padding:0 5px; border-right:2px solid #898988; }
-        .stripFields input, #stripCall { display:block; font:inherit; width:100%; height:17px; color:white; background:transparent; border:none; padding:0 2px; text-overflow:ellipsis; }
-        .stripFields input:focus, .stripFields input:hover { background:#182e28; outline:1px solid #7db8a7; }
-        .stripFields input::placeholder { color:#ababab; }
-        #stripCall { color:#beffdc; overflow:hidden; font-weight:bold; }
-        #stripState { color:#ffcb86; }
-        .stripSquawk { display:flex; align-items:center; gap:4px; }
+        #flightStrip { position:absolute; bottom:var(--console-height); width:100%; z-index:3; overflow:auto; background:#131918; color:#eee; font:11px/15px Consolas, monospace; border-top:2px solid #69837b; padding:2px 4px; }
+        body:has(#flightStrip:not([hidden])) :is(#flightLists,#scopeLists) { bottom:calc(var(--console-height) + 96px); }
+        .stripFields { display:grid; grid-template-columns:145px 92px 84px 84px 86px 112px 116px 22px; grid-auto-rows:minmax(34px,auto); min-width:820px; }
+        .stripCell { min-width:0; padding:2px 6px; border-right:1px solid #657873; }
+        .stripCell label { display:grid; gap:1px; color:#b9cbc6; font-size:10px; text-transform:uppercase; }
+        .stripCell input, .stripCell textarea, #stripCall { display:block; font:inherit; width:100%; color:white; background:#1b2927; border:1px solid #4f6964; padding:1px 3px; text-overflow:ellipsis; box-sizing:border-box; }
+        .stripCell input { height:18px; }
+        .stripCell textarea { min-height:30px; resize:vertical; line-height:13px; }
+        .stripCell input:focus, .stripCell input:hover, .stripCell textarea:focus, .stripCell textarea:hover { background:#203b35; outline:1px solid #7db8a7; }
+        .stripCell input::placeholder, .stripCell textarea::placeholder { color:#879b95; }
+        .stripIdentity { color:#beffdc; overflow:hidden; font-weight:bold; }
+        #stripCall { border:0; background:transparent; padding:0 2px 2px; color:#beffdc; white-space:nowrap; overflow:hidden; }
+        .stripLong { border-top:1px solid #657873; padding-top:3px; }
+        .stripRoute { grid-column:1 / span 4; }
+        .stripRemarks { grid-column:5 / span 3; }
+        .stripSquawk { display:flex; align-items:end; gap:4px; }
         .stripSquawk input { min-width:0; }
-        #flightStrip button { display:block; width:100%; background:#414746; color:white; font:11px/15px Consolas,monospace; padding:0; border:1px solid #687671; }
+        .stripSquawk button { flex:0 0 28px; }
+        .stripActions { display:flex; align-items:end; gap:3px; }
+        .stripActions button { flex:1; }
+        #stripState { color:#ffcb86; white-space:nowrap; align-self:center; }
+        .stripClose { grid-column:8; grid-row:1 / span 2; align-self:stretch; }
+        #flightStrip button { display:block; width:100%; background:#414746; color:white; font:11px/15px Consolas,monospace; padding:0 3px; border:1px solid #687671; }
         #flightStrip .stripActions button:first-child { background:#095343; }
         #flightStrip button:hover { color:#a0ffce; }
-        #stripInfo { color:#c8cecb; padding:1px 5px 0; white-space:nowrap; }
+        #stripInfo { color:#c8cecb; padding:1px 5px 0; white-space:nowrap; border-top:1px solid #334743; }
         @media(max-width:820px) {
             #flightLists { width:calc(100vw - 60px); z-index:3; }
             #scopeLists { width:min(234px,62vw); }
@@ -2326,13 +2328,16 @@ function updateAircraft() {
 
 <form id="flightStrip" hidden autocomplete="off" aria-label="Local flight strip">
     <div class="stripFields">
-        <div><strong id="stripCall"></strong><input name="aircraft" aria-label="Aircraft type" placeholder="TYPE"></div>
-        <div><input name="departing" aria-label="Departure" placeholder="ADEP" maxlength="4"><input name="arriving" aria-label="Arrival" placeholder="ADES" maxlength="4"></div>
-        <div><input name="flightrules" aria-label="Flight rules" placeholder="RULES"><input name="flightlevel" aria-label="Flight level" placeholder="FL"></div>
-        <div><input name="route" aria-label="Route" placeholder="ROUTE"><input name="remarks" aria-label="Remarks" placeholder="REMARKS"></div>
-        <div><div class="stripSquawk"><input name="squawk" aria-label="Local squawk" title="Four digits, 0 to 7" pattern="[0-7]{4}" maxlength="4" placeholder="SQWK"><button type="button" id="generateSquawk" aria-label="Generate squawk">Gen</button></div><span id="stripState" role="status"></span></div>
-        <div class="stripActions"><button>Save</button><button type="button" id="stripPlan">Plan</button><button type="button" id="restorePlan" title="Restore latest filed plan">Reset</button></div>
-        <button id="closeStrip" type="button" aria-label="Close flight strip">&times;</button>
+        <div class="stripCell stripIdentity"><strong id="stripCall"></strong><label>Aircraft<input name="aircraft" aria-label="Aircraft type" placeholder="TYPE"></label></div>
+        <div class="stripCell"><label>Rules<input name="flightrules" aria-label="Flight rules" placeholder="IFR"></label></div>
+        <div class="stripCell"><label>Departure<input name="departing" aria-label="Departure" placeholder="ADEP" maxlength="4"></label></div>
+        <div class="stripCell"><label>Arrival<input name="arriving" aria-label="Arrival" placeholder="ADES" maxlength="4"></label></div>
+        <div class="stripCell"><label>Cruise<input name="flightlevel" aria-label="Flight level" placeholder="FL330"></label></div>
+        <div class="stripCell"><label>Squawk<div class="stripSquawk"><input name="squawk" aria-label="Local squawk" title="Four digits, 0 to 7" pattern="[0-7]{4}" maxlength="4" placeholder="SQWK"><button type="button" id="generateSquawk" aria-label="Generate squawk">Gen</button></div></label></div>
+        <div class="stripCell stripActions"><button>Save</button><button type="button" id="restorePlan" title="Restore latest filed plan">Reset</button><span id="stripState" role="status"></span></div>
+        <div class="stripCell stripLong stripRoute"><label>Route<textarea name="route" aria-label="Route" placeholder="ROUTE" rows="2" maxlength="500"></textarea></label></div>
+        <div class="stripCell stripLong stripRemarks"><label>Remarks<textarea name="remarks" aria-label="Remarks" placeholder="REMARKS" rows="2" maxlength="500"></textarea></label></div>
+        <button id="closeStrip" class="stripClose" type="button" aria-label="Close flight strip">&times;</button>
     </div>
     <div id="stripInfo"></div>
 </form>
@@ -2388,7 +2393,7 @@ function updateAircraft() {
         <button id="airborneHeading" type="button" title="Drag to draw a heading vector · Click for heading menu (H)">H---</button>
     </div>
 </section>
-<dialog id="flightPlanDialog" aria-labelledby="flightPlanTitle">
+<!-- Legacy flight-plan dialog disabled; editing now happens directly on the strip.
     <form id="flightPlanForm">
         <header><strong id="flightPlanTitle">Flight plan</strong><button id="flightPlanClose" type="button" aria-label="Close">×</button></header>
         <div class="planFields">
@@ -2403,7 +2408,7 @@ function updateAircraft() {
         </div>
         <footer><small>Local flight-plan edit</small><button>Save plan</button></footer>
     </form>
-</dialog>
+-->
 <section id="radarActions" aria-label="Aircraft actions" hidden></section>
 <section id="handoverInbox" aria-label="Aircraft handovers" hidden>
     <div id="radarOffers"></div>
@@ -2695,7 +2700,7 @@ function updateAircraft() {
         renderFlights();
     }
     const strip = id("flightStrip");
-    const fields = [...strip.querySelectorAll("input")];
+    const fields = [...strip.querySelectorAll("input,textarea")];
     const edits = new Map(), drafts = new Map();
     let selected = "";
     const normalizeCall = call => String(call ?? "").trim().toUpperCase();
@@ -2839,6 +2844,7 @@ function updateAircraft() {
     const canControlAircraft = call => canControlRadar() &&
         (!radarTracks.has(call) || radarTracks.get(call).owner === radarPeerId);
 
+    /* Legacy dialog editor retained only as a commented compatibility block.
     const flightPlanDialog = id("flightPlanDialog"), flightPlanForm = id("flightPlanForm");
     const flightPlanFields = [...flightPlanForm.querySelectorAll("input,textarea")];
     let activePlanEdit;
@@ -2885,7 +2891,11 @@ function updateAircraft() {
             refreshAirborneCard();
         }
         flightPlanDialog.close();
-    };
+    }; */
+    function openFlightPlan(call, focusCruise = false) {
+        openStrip(call);
+        if (focusCruise) strip.elements.flightlevel.focus();
+    }
 
     function refreshRadarSymbols() {
         for (const [call, marker] of aircraftMarkers) {
