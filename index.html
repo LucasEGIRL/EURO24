@@ -651,6 +651,7 @@
             </button>
             <button id="leaderLength" class="stack" title="Change leader-line length">LINE<br>+</button>
             <button id="metarButton" title="Choose METAR airports">METAR</button>
+            <button id="groundTraffic" title="Toggle ground aircraft" aria-pressed="true">GND</button>
             <div id="wxBar" aria-label="Airport weather"></div>
         </div>
         <div id="metarMenu" hidden aria-label="METAR airport selection"></div>
@@ -1885,6 +1886,7 @@ function updateAircraft() {
         marker.style.left = point.x + "px";
         marker.style.top = point.y + "px";
         marker.toggleAttribute("data-ground", aircraft.isOnGround === true);
+        marker.hidden = aircraft.isOnGround === true && !showGroundTraffic;
 
 
         // Aircraft image
@@ -2052,7 +2054,7 @@ function updateAircraft() {
     const id = key => document.getElementById(key);
     const server = id("serverChoice");
     const count = id("trafficCount");
-    let source, plans = [], controllers = null, lastUpdate = 0, latestWeather = null;
+    let source, plans = [], controllers = null, lastUpdate = 0, latestWeather = null, showGroundTraffic = true;
     let selectedMetars = new Set();
 
     const toolbar = document.querySelector(".strip");
@@ -3281,6 +3283,12 @@ function updateAircraft() {
     id("metarButton").onclick = event => {
         event.stopPropagation();
         id("metarMenu").hidden = !id("metarMenu").hidden;
+    };
+    id("groundTraffic").onclick = () => {
+        showGroundTraffic = !showGroundTraffic;
+        id("groundTraffic").setAttribute("aria-pressed", showGroundTraffic);
+        id("groundTraffic").textContent = showGroundTraffic ? "GND" : "GND\nOFF";
+        updateAircraft();
     };
     document.addEventListener("pointerdown", event => {
         if (!event.target.closest("#metarMenu,#metarButton")) id("metarMenu").hidden = true;
