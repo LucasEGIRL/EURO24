@@ -65,8 +65,8 @@
         .navFix::before { content:""; display:inline-block; width:4px; height:4px; margin-right:3px; border:1px solid currentColor; transform:rotate(45deg); vertical-align:1px; }
         .navFix.vor { color:#b3aaa1; }
         .navFix.vor::before { border-radius:50%; transform:none; }
-        .sectorBoundary { fill:rgba(70,150,135,.025); stroke:#486c65; stroke-width:1.2; stroke-dasharray:7 7; vector-effect:non-scaling-stroke; }
-        .sectorLabel { fill:#66827b; font:14px Consolas,monospace; letter-spacing:2px; opacity:.7; }
+        .sectorBoundary { fill:none; stroke:#fff; stroke-width:1px; vector-effect:non-scaling-stroke; opacity:.72; }
+        .sectorLabel { fill:#fff; font:12px Consolas,monospace; letter-spacing:1px; opacity:.55; }
         #mapCredit { position:absolute; bottom:4px; right:6px; color:#afb8b6; font:10px Tahoma,sans-serif; }
         .aircraftLayer {
             position: absolute;
@@ -1856,9 +1856,16 @@ function renderNavigation() {
     if (!layer || layer.childElementCount) return;
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("viewBox", "0 0 1200 1200"); svg.classList.add("sectorOverlay");
+    const boundarySegments = new Set();
     for (const [name, points] of sectorShapes) {
-        const polygon = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
-        polygon.setAttribute("points", points.map(point => point.join(",")).join(" ")); polygon.classList.add("sectorBoundary"); svg.append(polygon);
+        for (let index = 0; index < points.length; index++) {
+            const from = points[index], to = points[(index + 1) % points.length];
+            const a = from.join(","), b = to.join(","), key = [a,b].sort().join("|");
+            if (boundarySegments.has(key)) continue;
+            boundarySegments.add(key);
+            const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+            line.setAttribute("x1", from[0]); line.setAttribute("y1", from[1]); line.setAttribute("x2", to[0]); line.setAttribute("y2", to[1]); line.classList.add("sectorBoundary"); svg.append(line);
+        }
         const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
         const center = points.reduce((sum, point) => [sum[0] + point[0], sum[1] + point[1]], [0,0]).map(value => value / points.length);
         text.setAttribute("x", center[0]); text.setAttribute("y", center[1]); text.setAttribute("text-anchor", "middle"); text.classList.add("sectorLabel"); text.textContent = name; svg.append(text);
