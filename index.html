@@ -2075,6 +2075,41 @@ function updateAircraft() {
         IGCC:["Grindavik","IKFL","ITEY"],
         ISCC:["Sauthemptona","ISAU"]
     };
+    // FIRs that share a boundary. This keeps the handoff list operationally
+    // useful instead of showing every connected controller worldwide.
+    const neighbouringRegions = {
+        IRCC:["ICCC","IZCC","IBCC"],
+        ICCC:["IRCC","IZCC","IBCC"],
+        IZCC:["IRCC","ICCC","IOCC"],
+        IOCC:["IZCC","IPCC"],
+        IPCC:["IOCC","IGCC"],
+        IBCC:["IRCC","ICCC","ISCC"],
+        IGCC:["IPCC","ISCC"],
+        ISCC:["IBCC","IGCC"]
+    };
+    function handoffRegions() {
+        if (!session?.region || !regions[session.region]) return null;
+        return new Set([session.region, ...(neighbouringRegions[session.region] || [])]);
+    }
+    function isNearbyHandoffPeer(peer) {
+        const allowed = handoffRegions();
+        if (!allowed) return true;
+        // Keep local tower/ground positions available even when their FIR
+        // metadata is missing, but reject known controllers in distant FIRs.
+        if (peer.region && allowed.has(peer.region)) return true;
+        const localAirports = regions[session.region].slice(1);
+        return Boolean(peer.airport && localAirports.includes(peer.airport));
+    }
+    function isCompatibleHandoffRole(peer) {
+        const role = String(session?.role || session?.position || "").toUpperCase();
+        const peerRole = String(peer.name || "").toUpperCase().match(/_(CTR|APP|DEP|TWR|GND)$/)?.[1];
+        if (!peerRole || !role || role === "CUSTOM" || role === "OBS" || role === "PILOT") return true;
+        if (role === "TWR") return ["GND", "CTR", "APP", "DEP"].includes(peerRole);
+        if (role === "GND") return ["TWR", "CTR", "APP", "DEP"].includes(peerRole);
+        if (role === "CTR") return ["TWR", "GND", "APP", "DEP"].includes(peerRole);
+        if (role === "APP" || role === "DEP") return ["TWR", "GND", "CTR"].includes(peerRole);
+        return true;
+    }
     // Tower and ground references from 24SPY areas.js. No tuning or position claims.
     const airports = {
         IRFD:["Greater Rockford","124.850","121.855"], IMLR:["Mellor","125.650"],
@@ -2719,7 +2754,8 @@ function updateAircraft() {
                 const priority = peer => peer.airport === destination && /_(APP|TWR)$/.test(peer.name) ? 0 :
                     peer.region === destinationRegion && /_CTR$/.test(peer.name) ? 1 :
                     peer.region === session?.region && /_CTR$/.test(peer.name) ? 2 : 3;
-                const peers = radarPeers.filter(peer => peer.id !== radarPeerId && peer.frequency)
+                const peers = radarPeers.filter(peer => peer.id !== radarPeerId && peer.frequency &&
+                    isNearbyHandoffPeer(peer) && isCompatibleHandoffRole(peer))
                     .sort((a,b) => priority(a)-priority(b) || a.name.localeCompare(b.name));
                 const suggested = peers[0];
                 if (suggested && priority(suggested) < 3) {
