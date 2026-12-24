@@ -232,8 +232,8 @@ server.on("upgrade", (req, connection, head) => {
     const forwardedHost = String(req.headers["x-forwarded-host"] || "").split(",")[0].trim();
     const requestHost = forwardedHost || req.headers.host;
     const originHost = (() => { try { return new URL(req.headers.origin || "").host; } catch { return ""; } })();
-    const allowedOrigin = allowedOrigins.get(requestHost) || allowedOrigins.get(originHost);
-    if (!allowedOrigin || req.headers.origin !== allowedOrigin) return connection.destroy();
+    const originAllowed = originHost && (allowedOrigins.has(originHost) || originHost === "euro24-qsds.onrender.com");
+    if (!originAllowed) return connection.destroy();
     const [route, query] = req.url.split("?");
     if (route !== "/ws") return connection.destroy();
     const params = new URLSearchParams(query);
