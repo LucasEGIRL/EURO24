@@ -158,6 +158,7 @@
         #airborneCard[data-below]::before { top:-15px; }
         #airborneCard[data-below]::after { top:0; transform:rotate(23deg); }
         #airborneCard[data-left][data-below]::after { transform:rotate(-23deg); }
+        .aircraftMarker { contain:layout style paint; }
         .aircraftMarker:hover > #airborneCard, .aircraftMarker:focus-within > #airborneCard,
         .aircraftMarker > #airborneCard:is([data-positioned],[data-dragging],[data-vector-drag]) { display:grid; }
         .aircraftMarker:hover:has(> #airborneCard) > .aircraftLabel,
@@ -1869,7 +1870,7 @@ function updateAircraft() {
 
             marker.innerHTML = `
                 <div class="aircraftIcon">
-                    <img class="aircraftImage" draggable="false">
+                <img class="aircraftImage" draggable="false" decoding="async" loading="lazy">
                 </div>
 
                 <div class="aircraftLabel"></div>
@@ -1883,8 +1884,9 @@ function updateAircraft() {
 
 
         const point = projectAircraft(aircraft.position);
-        marker.style.left = point.x + "px";
-        marker.style.top = point.y + "px";
+        const left = point.x + "px", top = point.y + "px";
+        if (marker.style.left !== left) marker.style.left = left;
+        if (marker.style.top !== top) marker.style.top = top;
         marker.toggleAttribute("data-ground", aircraft.isOnGround === true);
         marker.hidden = aircraft.isOnGround === true && !showGroundTraffic;
 
@@ -1918,8 +1920,8 @@ function updateAircraft() {
 
         const icon = marker.querySelector(".aircraftIcon");
 
-        icon.style.transform =
-            `rotate(${Number(aircraft.heading) || 0}deg)`;
+        const rotation = `rotate(${Number(aircraft.heading) || 0}deg)`;
+        if (icon.style.transform !== rotation) icon.style.transform = rotation;
 
 
         // Emergency styling
