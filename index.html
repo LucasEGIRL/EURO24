@@ -61,7 +61,6 @@
         #airports .secondary { display:var(--secondary); }
         #navigationLayer { position:absolute; inset:0; pointer-events:none; z-index:1; }
         #navigationLayer .sectorOverlay { position:absolute; inset:0; width:100%; height:100%; }
-        #navigationLayer .procedureOverlay { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
         .navFix { position:absolute; transform:scale(var(--counter,1)); transform-origin:0 0; color:#899b97; font:10px/1 Consolas,monospace; white-space:nowrap; text-shadow:0 1px 2px #000; margin:0; }
         #navigationLayer .navFix { transform:scale(var(--counter,1)) translate(-3px,-5px); }
         .navFix::before { content:""; display:inline-block; width:4px; height:4px; margin-right:3px; border:1px solid currentColor; transform:rotate(45deg); vertical-align:1px; }
@@ -602,26 +601,6 @@
         #metarMenu label:has(input:checked) { color:#91f0dc; }
         #metarMenu label small { margin-left:auto; width:145px; color:#b7c8c3; overflow:hidden; text-overflow:ellipsis; }
         #metarMenu input { width:11px; height:11px; margin:0 5px 0 0; accent-color:#8de5cb; vertical-align:-1px; }
-        #procedureMenu { position:absolute; right:8px; top:27px; z-index:8; width:min(360px,calc(100vw - 16px)); max-height:430px; overflow:auto; padding:4px; background:#1b2826; border:1px solid #6b8f85; color:#e7eeeb; font:11px/1.2 Consolas,monospace; box-shadow:2px 3px 0 #07100e; }
-        #procedureMenu .procedureHead { position:sticky; top:-4px; z-index:1; display:flex; align-items:center; gap:4px; padding:4px 6px; background:#094438; color:#fff; font-weight:bold; }
-        #procedureMenu .procedureHead span { flex:1; }
-        #procedureMenu .procedureTools { display:flex; gap:4px; padding:5px 0; }
-        #procedureMenu button { padding:2px 5px; background:#15342f; border:1px solid #5b8b7e; color:#c8fff0; font:10px Consolas,monospace; cursor:pointer; }
-        #procedureMenu button:hover { background:#2d6658; color:#fff; }
-        #procedureMenu .procedureGroup { margin-top:5px; border-top:1px solid #3e615b; }
-        #procedureMenu .procedureGroup strong { display:block; padding:4px 5px; color:#a5ffd5; }
-        #procedureMenu label { display:flex; align-items:center; gap:5px; padding:3px 5px; cursor:pointer; white-space:nowrap; }
-        #procedureMenu label:nth-of-type(even) { background:#24312f; }
-        #procedureMenu label:hover { background:#205444; }
-        #procedureMenu label small { margin-left:auto; color:#afc6c0; }
-        #procedureMenu input { accent-color:#8de5cb; }
-        .procedureLine { fill:none; stroke-width:1px; vector-effect:non-scaling-stroke; opacity:.82; }
-        .procedureLine.sid { stroke:#55e0d1; }
-        .procedureLine.star { stroke:#ffd36b; }
-        .procedureText { font:9px Consolas,monospace; paint-order:stroke; stroke:#101616; stroke-width:3px; stroke-linejoin:round; }
-        .procedureText.sid { fill:#8ff8e9; }
-        .procedureText.star { fill:#ffe4a0; }
-        .procedureHeading { font-size:8px; opacity:.9; }
         .aircraftMarker { pointer-events:auto; cursor:pointer; }
         .aircraftMarker[data-selected], .aircraftMarker:hover { z-index:2; }
         .aircraftMarker[data-selected] .aircraftLabel, .aircraftMarker:hover .aircraftLabel { color:#ffda8b; }
@@ -689,11 +668,9 @@
             <button id="metarButton" title="Choose METAR airports">METAR</button>
             <button id="groundTraffic" title="Show or hide ground aircraft" aria-pressed="true">GROUND</button>
             <button id="fixMode" title="Show or hide the official chart waypoints">FIXES</button>
-            <button id="procedureMode" title="Choose SID and STAR overlays">SID/STAR</button>
             <div id="wxBar" aria-label="Airport weather"></div>
         </div>
         <div id="metarMenu" hidden aria-label="METAR airport selection"></div>
-        <div id="procedureMenu" hidden aria-label="SID and STAR selection"></div>
         <button id="wideTop" title="Fit map width" aria-label="Fit map width"><svg viewBox="0 0 18 18"><path d="M1 2v14m16-14v14M3 9h12M6 6 3 9l3 3m6-6 3 3-3 3"/></svg></button>
         <button id="fitTop" title="Fit world" aria-label="Fit world"><svg viewBox="0 0 18 18"><path d="M2 2h14v14H2zM5 5h8v8H5z"/></svg></button>
         <button id="screen" title="Toggle fullscreen" aria-label="Toggle fullscreen"><svg viewBox="0 0 18 18"><path d="M2 7V2h5m4 0h5v5M2 11v5h5m4 0h5v-5"/></svg></button>
@@ -1875,6 +1852,43 @@ const sectorShapes = [
     ["IBTH",[[708.3,685.2],[683.2,642],[372,558.6],[413.6,445.5],[430.2,400.4],[702.9,400.4],[764.2,432.3],[797.6,528.9],[856.1,578.2],[839.2,640.4]]]
 ];
 function renderProcedureLayer(layer, sectorSvg) {
+    // Keep only the official navigation-fix layer. SID/STAR procedures were
+    // intentionally removed from the scope UI and are no longer fetched or drawn.
+    {
+        const officialFixLayer = document.createElement("div");
+        const officialFixButton = document.getElementById("fixMode");
+        layer.append(officialFixLayer);
+        let officialFixesVisible = true;
+        const drawOfficialFixes = () => {
+            const groups = new Map();
+            for (const [name,type,x,y] of chartNavigationFixes) {
+                const key = x + "," + y;
+                if (!groups.has(key)) groups.set(key, {names:[],vor:false,x,y});
+                const group = groups.get(key);
+                group.names.push(name);
+                group.vor ||= type === "V";
+            }
+            const fragment = document.createDocumentFragment();
+            for (const group of groups.values()) {
+                const label = document.createElement("span");
+                label.className = group.vor ? "navFix vor" : "navFix";
+                label.textContent = group.names.join("/");
+                label.style.left = group.x + "px";
+                label.style.top = group.y + "px";
+                fragment.append(label);
+            }
+            officialFixLayer.replaceChildren(fragment);
+            officialFixLayer.hidden = !officialFixesVisible;
+            if (officialFixButton) officialFixButton.textContent = officialFixesVisible ? "FIXES" : "FIXES OFF";
+        };
+        if (officialFixButton) officialFixButton.onclick = () => {
+            officialFixesVisible = !officialFixesVisible;
+            drawOfficialFixes();
+        };
+        drawOfficialFixes();
+    }
+    return;
+
     const fixLayer = document.createElement("div");
     const procedureSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     procedureSvg.setAttribute("viewBox", "0 0 1200 1200");
@@ -2643,8 +2657,6 @@ function updateAircraft() {
     id("connectForm").onsubmit = event => {
         event.preventDefault();
         session = selectedStation();
-        window.setProcedureAirport(["OBS","PILOT"].includes(session.role) ? null :
-            session.code === session.region ? session.airport : session.code);
         syncRunwayReports(["OBS","PILOT"].includes(session.role) ? [] : localCodes(), null, true);
         ground = !["OBS","PILOT"].includes(session.role);
         groundPose = null;
@@ -2662,7 +2674,6 @@ function updateAircraft() {
         source?.close();
         source = null;
         session = null;
-        window.setProcedureAirport(null);
         closeStrip();
         edits.clear();
         drafts.clear();
