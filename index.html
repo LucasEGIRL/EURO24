@@ -2522,8 +2522,11 @@ function updateAircraft() {
             if (!headingVectors.has(call)) headingVectors.set(call, separationLine("headingVector"));
             const line = headingVectors.get(call);
             line.toggleAttribute("data-observed", assigned == null);
-            positionLine(line, projectAircraft(aircraft.position),
-                projectAircraft(headingVectorEnd(aircraft.position, heading, speed)));
+            const from = projectAircraft(aircraft.position);
+            const fullEnd = projectAircraft(headingVectorEnd(aircraft.position, heading, speed));
+            const to = {x:from.x + (fullEnd.x - from.x) * leaderLengthScale,
+                y:from.y + (fullEnd.y - from.y) * leaderLengthScale};
+            positionLine(line, from, to);
         }
         for (const [call, line] of headingVectors) {
             if (visible.has(call)) continue;
@@ -3065,6 +3068,7 @@ function updateAircraft() {
         button.title = leaderLengthScale === 0 ? "Leader lines off" : "Leader-line length " + Math.round(leaderLengthScale * 100) + "%";
         const call = tagCall(), marker = call && aircraftMarkers.get(call);
         if (call && marker) positionAirborneTag(call, marker);
+        refreshHeadingVectors();
     }
     id("leaderLength").onclick = () => setLeaderLength(1);
     id("leaderLength").oncontextmenu = event => { event.preventDefault(); setLeaderLength(-1); };
