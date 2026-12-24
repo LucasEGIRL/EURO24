@@ -82,7 +82,7 @@
         .separationTrack { stroke:#71e4df; stroke-width:1.75px; }
         .separationLink { stroke:#9ab6b7; stroke-width:1.25px; stroke-dasharray:4 4; }
         .separationPair { marker-start:url(#separationEndpoint); marker-end:url(#separationEndpoint); }
-        .headingVector { stroke:#fff; stroke-width:1.4px; marker-end:none !important; }
+        .headingVector { stroke:#fff; stroke-width:1px; marker-end:none !important; }
         .headingVector:is([data-preview],[data-observed]) { stroke:#fff; stroke-dasharray:5 3; }
         .separationLabel {
             position:absolute; pointer-events:auto; white-space:pre; cursor:pointer;
@@ -574,11 +574,12 @@
         #wxBar span { font:12px Tahoma,sans-serif; background:#094438; color:#fff; height:100%; padding:0 6px; display:flex; align-items:center; min-width:150px; flex:1 0 auto; border:1px outset #32645a; }
         #wxBar .primary { color:#ffaa63; }
         #metarButton { min-width:52px; }
-        #metarMenu { position:absolute; right:8px; top:27px; z-index:8; width:145px; max-height:260px; overflow:auto; padding:0 0 3px; background:#102422; border:1px solid #648d83; color:#d9ffef; font:12px Consolas,monospace; box-shadow:0 3px 12px #0009; }
-        #metarMenu::before { content:"METAR airports"; display:block; padding:4px 7px; background:#183d39; border-bottom:1px solid #52746d; color:#fff; font-weight:bold; }
-        #metarMenu label { display:block; padding:4px 7px; white-space:nowrap; cursor:pointer; }
-        #metarMenu label:hover { background:#27524a; }
-        #metarMenu input { accent-color:#83d9c0; vertical-align:middle; }
+        #metarMenu { position:absolute; right:8px; top:27px; z-index:8; width:158px; max-height:260px; overflow:auto; padding:0; background:#1b2221; border:1px solid #6c837d; color:#d8e1de; font:11px/1.2 Consolas,monospace; box-shadow:2px 3px 0 #07100e; }
+        #metarMenu::before { content:"METAR"; display:block; padding:3px 6px; background:#0b4a40; border-bottom:1px solid #77a69a; color:#fff; font-weight:bold; letter-spacing:.08em; }
+        #metarMenu label { display:block; padding:3px 6px; white-space:nowrap; cursor:pointer; border-bottom:1px solid #29302e; }
+        #metarMenu label:hover { background:#31524b; color:#fff; }
+        #metarMenu label:has(input:checked) { color:#91f0dc; background:#203b35; }
+        #metarMenu input { width:11px; height:11px; margin:0 5px 0 0; accent-color:#8de5cb; vertical-align:-1px; }
         .aircraftMarker { pointer-events:auto; cursor:pointer; }
         .aircraftMarker[data-selected], .aircraftMarker:hover { z-index:2; }
         .aircraftMarker[data-selected] .aircraftLabel, .aircraftMarker:hover .aircraftLabel { color:#ffda8b; }
