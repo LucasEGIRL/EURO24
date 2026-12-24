@@ -3212,6 +3212,9 @@ function updateAircraft() {
         } else if (canControlAircraft(call)) {
             const peers = connectedPeers();
             if (!track?.offer) {
+                // Unowned aircraft are available to the first connected controller.
+                // Refuse is deliberately kept only for a real incoming handoff.
+                if (!track) radarActions.append(action("assume", "assume"));
                 const suggested = peers[0];
                 if (suggested) radarActions.append(action("transfer", "offer", {to:suggested.id}));
                 addManualTransfer(peers);
