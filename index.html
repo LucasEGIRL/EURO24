@@ -92,8 +92,10 @@
         .separationTrack { stroke:#71e4df; stroke-width:1.75px; }
         .separationLink { stroke:#9ab6b7; stroke-width:1.25px; stroke-dasharray:4 4; }
         .separationPair { marker-start:url(#separationEndpoint); marker-end:url(#separationEndpoint); }
-        .headingVector { stroke:#fff; stroke-width:1px; marker-end:none !important; }
-        .headingVector:is([data-preview],[data-observed]) { stroke:#fff; stroke-dasharray:5 3; }
+        .headingVector { stroke:#b7b9b8; stroke-width:1px; stroke-linecap:butt; marker-end:none !important; }
+        .headingVector:is([data-preview],[data-observed]) { stroke:#b7b9b8; stroke-dasharray:none; }
+        .headingVectorLabel { position:absolute; pointer-events:none; color:#b7b9b8; font:10px/1 Consolas,monospace; white-space:nowrap; text-shadow:0 1px 2px #111; transform:translate(-50%,-50%) scale(var(--separation-scale,1)); }
+        .headingVectorLabel.end { transform:translate(0,-50%) scale(var(--separation-scale,1)); }
         .separationLabel {
             position:absolute; pointer-events:auto; white-space:pre; cursor:pointer;
             transform:translate(-50%, -50%) scale(var(--separation-scale, 1));
@@ -2826,6 +2828,7 @@ function updateAircraft() {
     const radarTracks = new Map();
     const tagOffsets = new Map();
     const headingVectors = new Map();
+    const headingVectorLabels = new Map();
     let radarPeers = [], radarPeerId, hoveredAircraft, radarStatusTimer;
     let tagDrag, ignorePlanClickUntil = 0;
     let headingDrag, ignoreHeadingClickUntil = 0;
@@ -2891,6 +2894,37 @@ function updateAircraft() {
         refreshHeadingVectors();
     }
 
+    function ensureHeadingVectorLabels(call) {
+        if (headingVectorLabels.has(call)) return headingVectorLabels.get(call);
+        const start = document.createElement("span");
+        const end = document.createElement("span");
+        start.className = "headingVectorLabel start";
+        end.className = "headingVectorLabel end";
+        separationLabels.append(start, end);
+        const labels = {start, end};
+        headingVectorLabels.set(call, labels);
+        return labels;
+    }
+    function removeHeadingVectorLabels(call) {
+        const labels = headingVectorLabels.get(call);
+        if (!labels) return;
+        labels.start.remove();
+        labels.end.remove();
+        headingVectorLabels.delete(call);
+    }
+    function positionHeadingVectorLabels(labels, from, to, heading) {
+        if (!labels || !from || !to || !Number.isFinite(heading)) return;
+        const reciprocal = (Math.round(heading) + 180) % 360 || 360;
+        const start = {x:from.x + (to.x-from.x) * .14, y:from.y + (to.y-from.y) * .14};
+        const end = {x:from.x + (to.x-from.x) * .86, y:from.y + (to.y-from.y) * .86};
+        labels.start.textContent = String(Math.round(heading) % 360 || 360).padStart(3,"0") + "°";
+        labels.end.textContent = String(reciprocal).padStart(3,"0") + "°";
+        labels.start.style.left = start.x + "px";
+        labels.start.style.top = start.y + "px";
+        labels.end.style.left = end.x + "px";
+        labels.end.style.top = end.y + "px";
+    }
+
     function refreshHeadingVectors() {
         const visible = new Set();
         const calls = new Set(radarTracks.keys());
@@ -2911,11 +2945,13 @@ function updateAircraft() {
             const to = {x:from.x + (fullEnd.x - from.x) * leaderLengthScale,
                 y:from.y + (fullEnd.y - from.y) * leaderLengthScale};
             positionLine(line, from, to);
+            positionHeadingVectorLabels(ensureHeadingVectorLabels(call), from, to, heading);
         }
         for (const [call, line] of headingVectors) {
             if (visible.has(call)) continue;
             line.remove();
             headingVectors.delete(call);
+            removeHeadingVectorLabels(call);
         }
     }
 
@@ -3227,11 +3263,13 @@ function updateAircraft() {
         if (!headingDrag.line) {
             headingDrag.line = separationLine("headingVector");
             headingDrag.line.setAttribute("data-preview", "");
+            headingDrag.labels = ensureHeadingVectorLabels(headingDrag.call);
             airborneCard.setAttribute("data-vector-drag", "");
             refreshHeadingVectors();
         }
         headingDrag.heading = Math.hypot(dx, dy) * scale < 6 ? undefined : vectorHeading(dx, dy);
         positionLine(headingDrag.line, from, to);
+        positionHeadingVectorLabels(headingDrag.labels, from, to, headingDrag.heading);
         refreshAirborneCard();
     });
     for (const type of ["pointerup","pointercancel","lostpointercapture"]) {
@@ -3242,6 +3280,7 @@ function updateAircraft() {
             airborneCard.removeAttribute("data-vector-drag");
             if (line) {
                 line.remove();
+                removeHeadingVectorLabels(call);
                 if (type === "pointerup") {
                     ignoreHeadingClickUntil = performance.now() + 350;
                     if (heading != null && isAirborne(call) && canControlAircraft(call)) {
@@ -3317,6 +3356,7 @@ function updateAircraft() {
         tagOffsets.clear();
         tagDrag = undefined;
         headingDrag?.line?.remove();
+        for (const call of headingVectorLabels.keys()) removeHeadingVectorLabels(call);
         headingDrag = undefined;
         airborneCard.removeAttribute("data-vector-drag");
         airborneCard.removeAttribute("data-dragging");
