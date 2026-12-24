@@ -491,8 +491,9 @@
         .topbar #station { user-select:none; cursor:default; }
         .topbar #viewMode:disabled { color:#91a9a4; cursor:default; }
         #connectDialog {
-            width:min(320px,96vw); padding:3px; border:1px solid #87958f;
-            background:#343736; color:#eee; font:12px Tahoma,sans-serif;
+            width:min(320px,96vw); padding:3px; border:1px solid transparent;
+            background:linear-gradient(#343736,#343736) padding-box, linear-gradient(135deg,#a4ffe5,#0b5b4f,#e2fff7) border-box;
+            color:#eee; font:12px Tahoma,sans-serif;
         }
         #connectDialog::backdrop { background:#0003; }
         #connectDialog header, #connectDialog footer, #connectFields label {
@@ -663,8 +664,8 @@
                 <label id="stationFrequencyField" hidden>Frequency (MHz)
                     <input id="stationFrequency" disabled inputmode="decimal" pattern="(?:11[89]|12[0-9]|13[0-6])[.][0-9]{3}" placeholder="123.450">
                 </label>
-                <label><input id="pilotMode" type="checkbox"> Pilot</label>
-                <label><input id="observer" type="checkbox"> Observer</label>
+                <label hidden><input id="pilotMode" type="checkbox"> Pilot</label>
+                <label hidden><input id="observer" type="checkbox"> Observer</label>
             </div>
             <small id="startHint" hidden>Run Start Euro24.cmd and open the <a href="http://127.0.0.1:8424/">live radar</a> to connect.</small>
             <footer>
@@ -2134,10 +2135,11 @@ function updateAircraft() {
     const groundCodes = new Set(["IRFD","ILAR","ITKO","IZOL","IPPH","IKFL"]);
     const aliases = {ITRC:"ITRN", IKFL:"IGRV", ITEY:"IGRV", IBRD:"ITKO"};
     for (const [code, [name]] of Object.entries(regions)) fir.add(new Option(code+" - "+name,code));
+    fir.add(new Option("Observer", "OBS"));
 
     function selectedStation() {
         const code = field.value;
-        const role = id("pilotMode").checked ? "PILOT" : id("observer").checked ? "OBS" : position.value;
+        const role = fir.value === "OBS" ? "OBS" : id("pilotMode").checked ? "PILOT" : id("observer").checked ? "OBS" : position.value;
         const base = role === "CTR" || code === fir.value ? regions[fir.value][1] : code;
         const name = role === "CUSTOM" ? callsign.value.trim().toUpperCase() :
             role === "PILOT" ? "PILOT" : role === "OBS" ? "ATC24" : code + "_" + role;
@@ -2168,6 +2170,12 @@ function updateAircraft() {
         previewStation();
     }
     function fillAirports(preferred, role) {
+        if (fir.value === "OBS") {
+            field.replaceChildren(new Option("All airports", "OBS"));
+            position.replaceChildren();
+            previewStation();
+            return;
+        }
         field.replaceChildren(new Option(fir.value + " - Area Control", fir.value));
         for (const code of regions[fir.value].slice(1)) field.add(new Option(code+" - "+airports[code][0],code));
         if (preferred && regions[fir.value].includes(preferred)) field.value = preferred;
@@ -2184,7 +2192,7 @@ function updateAircraft() {
         menu.open = false;
         id("observer").checked = session?.role === "OBS";
         id("pilotMode").checked = session?.role === "PILOT";
-        fir.value = session?.region || "IRCC";
+        fir.value = session?.role === "OBS" ? "OBS" : (session?.region || "IRCC");
         callsign.value = session?.role === "CUSTOM" ? session.name : "";
         fillAirports(session?.code, session?.role);
         connectDialog.showModal();
