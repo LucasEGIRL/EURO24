@@ -204,6 +204,28 @@ function subscribe(res, stream, station, airport, region, frequency) {
     send(res, "atis", [...atis.values()]);
 }
 
+// Shared 24PILOT snapshot: identifier, type, publisher, PTFS x and y.
+let fixes = {source:"bundled", rows:require("./fixes.json")};
+async function refreshFixes() {
+    try {
+        const data = await snapshot("/api/fixes", "https://24pilot.ptfsrp.com");
+        const names = new Set();
+        const rows = data.fixes.map(({identifier,type,publisher,convertedX:x,convertedY:y}) => {
+            if (typeof identifier !== "string" || !/^[A-Z0-9.]{1,16}$/.test(identifier) ||
+                names.has(identifier) || ![x,y].every(Number.isFinite) ||
+                !["waypoint","approachWaypoint","vortac","vordme"].includes(type) ||
+                !["official","aeronav"].includes(publisher)) throw Error("Invalid fix");
+            names.add(identifier);
+            return [identifier,type,publisher,x,y];
+        });
+        if (rows.length < fixes.rows.length * 0.9 || !rows.some(row => row[2] === "official"))
+            throw Error("Incomplete catalogue");
+        fixes = {source:"24PILOT", fetchedAt:Date.now(), rows};
+    } catch (error) {
+        console.warn("Keeping previous waypoint catalogue:", error.message);
+    }
+}
+
 const assets = new Map([
     ["/", "index.html"], ["/index.html","index.html"],
     ["/ATC24Map.png","ATC24Map.png"], ["/24SPY-LICENSE.md","24SPY-LICENSE.md"],
@@ -215,6 +237,10 @@ const server = http.createServer((req, res) => {
     if (!allowedOrigins.has(req.headers.host)) return res.writeHead(403).end();
     if (req.method !== "GET") return res.writeHead(405).end();
     const route = req.url.split("?")[0];
+    if (route === "/fixes.json") {
+        res.writeHead(200, {"Content-Type":"application/json","Cache-Control":"no-cache"});
+        return res.end(JSON.stringify(fixes));
+    }
     const file = assets.get(route);
     if (!file) return res.writeHead(404).end();
     res.setHeader("Content-Type", types[path.extname(file)]);
@@ -363,6 +389,8 @@ function connect() {
     };
 }
 server.listen(port, bindHost, () => {
+    refreshFixes();
+    setInterval(refreshFixes, 6 * 60 * 60 * 1000);
     console.log("Euro24 listening on " + bindHost + ":" + port);
     connect();
     setInterval(() => {
