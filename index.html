@@ -2140,6 +2140,7 @@ function updateAircraft() {
     function selectedStation() {
         const code = field.value;
         const role = fir.value === "OBS" ? "OBS" : id("pilotMode").checked ? "PILOT" : id("observer").checked ? "OBS" : position.value;
+        if (role === "OBS") return {name:"ATC24", frequency:null, region:"IRCC", code:"IRCC", role:"OBS", airport:"IRFD"};
         const base = role === "CTR" || code === fir.value ? regions[fir.value][1] : code;
         const name = role === "CUSTOM" ? callsign.value.trim().toUpperCase() :
             role === "PILOT" ? "PILOT" : role === "OBS" ? "ATC24" : code + "_" + role;
