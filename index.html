@@ -2054,7 +2054,9 @@ function updateAircraft() {
     const id = key => document.getElementById(key);
     const server = id("serverChoice");
     const count = id("trafficCount");
-    let source, plans = [], controllers = null, lastUpdate = 0, latestWeather = null, showGroundTraffic = true;
+    let source, plans = [], controllers = null, lastUpdate = 0, latestWeather = null;
+    // Shared with the earlier traffic-rendering script block.
+    var showGroundTraffic = true;
     let selectedMetars = new Set();
 
     const toolbar = document.querySelector(".strip");
