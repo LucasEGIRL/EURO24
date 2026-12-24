@@ -138,7 +138,7 @@
             content:""; position:absolute; left:-17px; top:0; width:17px; height:48px;
         }
         #airborneCard::after {
-            content:""; position:absolute; left:-29px; top:33px; width:28px; border-top:1px solid #80dddd;
+            content:""; position:absolute; left:-29px; top:33px; width:28px; border-top:1px solid #fff;
             transform:rotate(-24deg); transform-origin:left center; pointer-events:none;
         }
         #airborneCard[data-left] { left:auto; right:38px; }
@@ -540,18 +540,18 @@
         #flightLists td:nth-child(2) { color:#b5ffd9; }
         #scopeLists { right:9px; width:237px; display:flex; flex-direction:column; gap:6px; }
         #scopeLists details {
-            pointer-events:auto; min-height:0; overflow:auto; background:#181d1df2;
+            pointer-events:auto; min-height:0; overflow:auto; background:transparent;
             border:1px solid #4e6d69; scrollbar-width:thin; scrollbar-color:#597569 #222;
         }
         #scopeLists summary {
-            cursor:pointer; font-weight:bold; list-style:none; color:#d4e8e4;
-            background:#173732; padding:2px 6px; border-bottom:1px solid #3e615b;
+            cursor:grab; font-weight:bold; list-style:none; color:#fff;
+            background:transparent; padding:2px 6px; border-bottom:1px solid #3e615b;
         }
         #scopeLists summary::after { content:"+"; float:right; color:#9ab7af; }
         #scopeLists details[open] summary::after { content:"−"; }
         #scopeLists button { padding:0 5px; background:#2b302f; border:1px solid #525b57; color:#d5d9d7; font: bold 12px/17px Consolas,monospace; }
         #scopeLists button:hover, #scopeLists button[aria-pressed=true] { background:#094438; color:#b6ffdc; border-color:#4c8977; }
-        #stationRows, #weatherRows { color:#b2b9b6; padding:3px 6px 5px; line-height:1.2; }
+        #stationRows, #weatherRows { color:#b2b9b6; padding:3px 6px 5px; line-height:1.2; background:transparent; }
         #stationRows { max-height:26dvh; overflow:auto; scrollbar-width:thin; }
         #stationRows div { display:grid; grid-template-columns:1ch minmax(0,1fr) 7ch; gap:4px; color:#e8d77e; }
         #stationRows div:hover, #weatherRows .metarRow:hover { background:#243633; }
@@ -621,10 +621,10 @@
         <div class="strip">
             <span id="station" role="img" aria-label="ATC24 [OBS]">ATC24 [OBS]</span>
             <button id="viewMode" disabled aria-keyshortcuts="Tab">RADAR</button>
-            <select id="serverChoice" aria-label="ATC24 server"><option value="main">MAIN</option><option value="event">EVENT</option></select>
+            <select id="serverChoice" aria-label="ATC24 server" hidden><option value="main">MAIN</option><option value="event">EVENT</option></select>
             <span id="connection">OFFLINE</span>
-            <button id="departuresButton" title="Departure list"><span class="stack">DEP<br>LIST</span><span id="planCount">0 FPL</span></button>
-            <button id="arrivalsButton" title="Arrival list"><span class="stack">ARR<br>LIST</span><span id="arrivalPlanCount">0 FPL</span></button>
+            <button id="departuresButton" title="Departure list"><span class="stack">DEP<br>LIST</span><span id="planCount">0</span></button>
+            <button id="arrivalsButton" title="Arrival list"><span class="stack">ARR<br>LIST</span><span id="arrivalPlanCount">0</span></button>
             <span id="trafficCount">-- ACFT</span>
             <time id="clock" title="UTC"></time>
             <button id="runwayButton" class="stack" aria-haspopup="dialog" title="Local runway settings">SET<br>RWY</button>
@@ -2286,8 +2286,10 @@ function updateAircraft() {
     };
     refreshStation();
     function status(text, live = false) {
-        if (connection.textContent !== text) connection.textContent = text;
-        connection.style.color = live ? "#91ffae" : "#ffd180";
+        const label = live ? "CONNECTED" + (session?.frequency ? " " + session.frequency : "") : text;
+        if (connection.textContent !== label) connection.textContent = label;
+        connection.style.color = live ? "#fff" : "#ffd180";
+        connection.title = live && session?.frequency ? "ATC frequency " + session.frequency + " MHz" : "";
     }
     function clearTraffic(message) {
         lastUpdate = 0;
@@ -2949,7 +2951,7 @@ function updateAircraft() {
             scope.options[1].textContent = session?.code || "LOCAL";
             const visible = records.filter(plan => scope.value === "all" ||
                 codes.includes(String(dep ? plan.departing : plan.arriving).trim().toUpperCase()));
-            const total = visible.length + " FPL";
+            const total = String(visible.length);
             id(dep ? "planCount" : "arrivalPlanCount").textContent = total;
             id(kind+"Count").textContent = total + " / LAST 2H";
             if (panel.hidden) continue;
@@ -3044,6 +3046,24 @@ function updateAircraft() {
     id("stationAll").onclick = () => stationFilter(false);
     id("stationGround").onclick = () => stationFilter(true);
     id("toggleLists").onclick = () => { id("scopeLists").hidden = !id("scopeLists").hidden; };
+    // Both the Controllers and METAR panels can be repositioned from their
+    // header, like a compact EuroScope utility window.
+    for (const summary of document.querySelectorAll("#scopeLists details > summary")) {
+        summary.addEventListener("pointerdown", event => {
+            if (event.button !== 0) return;
+            const panel = id("scopeLists"), rect = panel.getBoundingClientRect();
+            const start = {x:event.clientX, y:event.clientY, left:rect.left, top:rect.top};
+            summary.setPointerCapture(event.pointerId);
+            const move = e => {
+                panel.style.right = "auto";
+                panel.style.left = Math.max(4, start.left + e.clientX - start.x) + "px";
+                panel.style.top = Math.max(28, start.top + e.clientY - start.y) + "px";
+            };
+            const end = () => { summary.removeEventListener("pointermove", move); summary.removeEventListener("pointerup", end); };
+            summary.addEventListener("pointermove", move);
+            summary.addEventListener("pointerup", end, {once:true});
+        });
+    }
 
     function showWeather(data) {
         syncRunwayReports(session && !["OBS","PILOT"].includes(session.role) ? localCodes() : [], data);
