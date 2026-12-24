@@ -541,7 +541,7 @@
         #scopeLists { right:9px; width:237px; display:flex; flex-direction:column; gap:6px; }
         #scopeLists details {
             pointer-events:auto; min-height:0; overflow:auto; background:transparent;
-            border:1px solid #4e6d69; scrollbar-width:thin; scrollbar-color:#597569 #222;
+            border:0; scrollbar-width:thin; scrollbar-color:#597569 #222;
         }
         #scopeLists summary {
             cursor:grab; font-weight:bold; list-style:none; color:#fff;
@@ -623,8 +623,8 @@
             <button id="viewMode" disabled aria-keyshortcuts="Tab">RADAR</button>
             <select id="serverChoice" aria-label="ATC24 server" hidden><option value="main">MAIN</option><option value="event">EVENT</option></select>
             <span id="connection">OFFLINE</span>
-            <button id="departuresButton" title="Departure list"><span class="stack">DEP<br>LIST</span><span id="planCount">0</span></button>
-            <button id="arrivalsButton" title="Arrival list"><span class="stack">ARR<br>LIST</span><span id="arrivalPlanCount">0</span></button>
+            <button id="departuresButton" title="Departure list"><span class="stack">DEP<br>LIST</span><span id="planCount" hidden></span></button>
+            <button id="arrivalsButton" title="Arrival list"><span class="stack">ARR<br>LIST</span><span id="arrivalPlanCount" hidden></span></button>
             <span id="trafficCount">-- ACFT</span>
             <time id="clock" title="UTC"></time>
             <button id="runwayButton" class="stack" aria-haspopup="dialog" title="Local runway settings">SET<br>RWY</button>
@@ -632,6 +632,7 @@
             <button id="labels" aria-pressed="true" title="Toggle aircraft labels" aria-label="Aircraft labels">
                 <svg viewBox="0 0 18 18"><path d="M1 13h4v4H1zM5 13l6-6M9 2h8v5H9z"/></svg>
             </button>
+            <button id="leaderLength" class="stack" title="Change leader-line length">LINE<br>+</button>
             <div id="wxBar" aria-label="Airport weather"></div>
         </div>
         <button id="wideTop" title="Fit map width" aria-label="Fit map width"><svg viewBox="0 0 18 18"><path d="M1 2v14m16-14v14M3 9h12M6 6 3 9l3 3m6-6 3 3-3 3"/></svg></button>
@@ -1987,7 +1988,6 @@ function updateAircraft() {
         <summary>Controllers</summary>
         <div id="stationFilters">
             <button id="stationAll" aria-pressed="true" title="All staffed positions">A</button>
-            <button id="stationGround" aria-pressed="false" title="Ground controllers only">G</button>
             <span id="stationSmart" title="Local FIR stations first"></span><span id="stationTotal"></span>
         </div>
         <div id="chatPeers"></div>
@@ -2430,6 +2430,7 @@ function updateAircraft() {
         }, 350)};
     });
     const airborneCard = id("airborneCard"), radarActions = id("radarActions");
+    let leaderLengthScale = 1;
     const radarTracks = new Map();
     const tagOffsets = new Map();
     const headingVectors = new Map();
@@ -2621,7 +2622,7 @@ function updateAircraft() {
             const dy = Math.max(0, Math.min(airborneCard.offsetHeight, y)) - y;
             airborneCard.style.setProperty("--leader-x", x + "px");
             airborneCard.style.setProperty("--leader-y", y + "px");
-            airborneCard.style.setProperty("--leader-length", Math.hypot(dx, dy) + "px");
+            airborneCard.style.setProperty("--leader-length", Math.hypot(dx, dy) * leaderLengthScale + "px");
             airborneCard.style.setProperty("--leader-angle", Math.atan2(dy, dx) + "rad");
             return;
         }
@@ -3039,12 +3040,15 @@ function updateAircraft() {
         groundOnly = ground;
 
         id("stationAll").setAttribute("aria-pressed", !ground);
-        id("stationGround").setAttribute("aria-pressed", ground);
         showControllers(controllers);
         id("stationRows").scrollTop = 0;
     }
     id("stationAll").onclick = () => stationFilter(false);
-    id("stationGround").onclick = () => stationFilter(true);
+    id("leaderLength").onclick = () => {
+        leaderLengthScale = leaderLengthScale >= 2 ? 1 : leaderLengthScale + 0.5;
+        id("leaderLength").title = "Leader-line length " + Math.round(leaderLengthScale * 100) + "%";
+        refreshAirborneCard();
+    };
     id("toggleLists").onclick = () => { id("scopeLists").hidden = !id("scopeLists").hidden; };
     // Both the Controllers and METAR panels can be repositioned from their
     // header, like a compact EuroScope utility window.
