@@ -122,7 +122,9 @@
         /* Ground traffic uses a bright top-down EuroScope-style aircraft
            silhouette instead of the airborne aircraft image. */
         .aircraftMarker[data-ground] .aircraftIcon {
-            width:30px; height:30px; background:#ffd51a;
+            width:var(--ground-icon-size, 9px);
+            height:var(--ground-icon-size, 9px);
+            background:#ffd51a;
             clip-path:polygon(50% 0%,58% 7%,61% 30%,93% 43%,96% 52%,94% 58%,61% 53%,58% 82%,68% 91%,66% 97%,50% 91%,34% 97%,32% 91%,42% 82%,39% 53%,6% 58%,4% 52%,7% 43%,39% 30%,42% 7%);
             filter:drop-shadow(0 0 2px #111) drop-shadow(0 0 1px #ffd51a);
         }
@@ -1471,6 +1473,9 @@ function updateMap() {
     mapContent.style.setProperty("--chartLabel", scale >= 4 ? "none" : "block");
     const markerScale = 1 / scale;
     mapContent.style.setProperty("--counter", markerScale);
+        mapContent.style.setProperty("--map-scale", scale);
+        mapContent.style.setProperty("--ground-icon-size",
+            Math.min(26, 9 * Math.sqrt(Math.max(1, zoom))) * scale + "px");
     mapContent.style.setProperty("--separation-scale", 1 / scale);
     mapContent.style.setProperty("--secondary", scale >= 0.95 ? "block" : "none");
 
@@ -2822,6 +2827,11 @@ function updateAircraft() {
         const marker = event.target.closest(".aircraftMarker");
         if (!marker) return;
         const call = marker.dataset.callsign;
+        if (event.detail >= 2) {
+            clearTimeout(stripClick?.timer);
+            stripClick = undefined;
+            return;
+        }
         if ((event.pointerType && event.pointerType !== "mouse") || event.detail === 0) {
             openStrip(call);
             return;
@@ -2843,7 +2853,7 @@ function updateAircraft() {
     const headingVectorLabels = new Map();
     let radarPeers = [], radarPeerId, hoveredAircraft, radarStatusTimer;
     let tagDrag, ignorePlanClickUntil = 0;
-    let headingDrag, ignoreHeadingClickUntil = 0;
+    let headingDrag, headingArmed, ignoreHeadingClickUntil = 0, lastAircraftPointer;
     const tagCall = () => airborneCard.parentElement?.dataset.callsign || hoveredAircraft;
     const isAirborne = call => aircraftData[call]?.isOnGround === false;
     const canControlRadar = () => source?.readyState === WebSocket.OPEN &&
@@ -2928,6 +2938,52 @@ function updateAircraft() {
         labels.start.remove();
         labels.end.remove();
         headingVectorLabels.delete(call);
+    }
+    const ownsRadarAircraft = call => radarTracks.get(call)?.owner === radarPeerId;
+    function beginHeadingDrag(call, event, captureTarget) {
+        if (event.button !== 0 || !isAirborne(call) || !ownsRadarAircraft(call)) return false;
+        headingDrag = {id:event.pointerId, call, x:event.clientX, y:event.clientY};
+        captureTarget?.setPointerCapture?.(event.pointerId);
+        return true;
+    }
+    function updateHeadingDrag(event) {
+        if (headingDrag?.id !== event.pointerId) return;
+        if (!headingDrag.line && Math.hypot(event.clientX-headingDrag.x, event.clientY-headingDrag.y) < 4) return;
+        const marker = aircraftMarkers.get(headingDrag.call);
+        if (!marker || !ownsRadarAircraft(headingDrag.call)) return;
+        const bounds = mapContent.getBoundingClientRect();
+        const scale = fitScale * zoom;
+        if (!scale) return;
+        const from = projectAircraft(aircraftData[headingDrag.call].position);
+        const to = {x:(event.clientX-bounds.left)/scale, y:(event.clientY-bounds.top)/scale};
+        const dx = to.x - from.x, dy = to.y - from.y;
+        if (!headingDrag.line) {
+            headingDrag.line = separationLine("headingVector");
+            headingDrag.line.setAttribute("data-preview", "");
+            headingDrag.labels = ensureHeadingVectorLabels(headingDrag.call);
+            airborneCard.setAttribute("data-vector-drag", "");
+            refreshHeadingVectors();
+        }
+        headingDrag.heading = Math.hypot(dx, dy) * scale < 6 ? undefined : vectorHeading(dx, dy);
+        positionLine(headingDrag.line, from, to);
+        positionHeadingVectorLabels(headingDrag.labels, from, to, headingDrag.heading);
+        refreshAirborneCard();
+    }
+    function finishHeadingDrag(event) {
+        if (headingDrag?.id !== event.pointerId) return;
+        const {call, heading, line} = headingDrag;
+        headingDrag = undefined;
+        airborneCard.removeAttribute("data-vector-drag");
+        if (line) {
+            line.remove();
+            removeHeadingVectorLabels(call);
+            if (event.type === "pointerup" && heading != null && isAirborne(call) && ownsRadarAircraft(call)) {
+                ignoreHeadingClickUntil = performance.now() + 350;
+                radarCommand("assign", call, {field:"heading", value:heading});
+            }
+        }
+        refreshHeadingVectors();
+        refreshAirborneCard();
     }
     function positionHeadingVectorLabels(labels, from, to, heading) {
         if (!labels || !from || !to || !Number.isFinite(heading)) return;
@@ -3272,52 +3328,48 @@ function updateAircraft() {
     const vectorHandle = id("airborneHeading");
     vectorHandle.addEventListener("pointerdown", event => {
         const call = tagCall();
-        if (event.button !== 0 || !isAirborne(call) || !canControlAircraft(call)) return;
-        headingDrag = {id:event.pointerId, call, x:event.clientX, y:event.clientY};
-        vectorHandle.setPointerCapture(event.pointerId);
+        beginHeadingDrag(call, event, vectorHandle);
     });
-    vectorHandle.addEventListener("pointermove", event => {
-        if (headingDrag?.id !== event.pointerId) return;
-        if (!headingDrag.line && Math.hypot(event.clientX-headingDrag.x, event.clientY-headingDrag.y) < 4) return;
-        const marker = aircraftMarkers.get(headingDrag.call);
-        if (!marker) return;
-        const bounds = mapContent.getBoundingClientRect();
-        const scale = fitScale * zoom;
-        if (!scale) return;
-        const from = projectAircraft(aircraftData[headingDrag.call].position);
-        const to = {x:(event.clientX-bounds.left)/scale, y:(event.clientY-bounds.top)/scale};
-        const dx = to.x - from.x, dy = to.y - from.y;
-        if (!headingDrag.line) {
-            headingDrag.line = separationLine("headingVector");
-            headingDrag.line.setAttribute("data-preview", "");
-            headingDrag.labels = ensureHeadingVectorLabels(headingDrag.call);
-            airborneCard.setAttribute("data-vector-drag", "");
-            refreshHeadingVectors();
-        }
-        headingDrag.heading = Math.hypot(dx, dy) * scale < 6 ? undefined : vectorHeading(dx, dy);
-        positionLine(headingDrag.line, from, to);
-        positionHeadingVectorLabels(headingDrag.labels, from, to, headingDrag.heading);
-        refreshAirborneCard();
-    });
+    vectorHandle.addEventListener("pointermove", updateHeadingDrag);
     for (const type of ["pointerup","pointercancel","lostpointercapture"]) {
-        vectorHandle.addEventListener(type, event => {
-            if (headingDrag?.id !== event.pointerId) return;
-            const {call, heading, line} = headingDrag;
-            headingDrag = undefined;
-            airborneCard.removeAttribute("data-vector-drag");
-            if (line) {
-                line.remove();
-                removeHeadingVectorLabels(call);
-                if (type === "pointerup") {
-                    ignoreHeadingClickUntil = performance.now() + 350;
-                    if (heading != null && isAirborne(call) && canControlAircraft(call)) {
-                        radarCommand("assign", call, {field:"heading", value:heading});
-                    }
-                }
-            }
-            refreshHeadingVectors();
-            refreshAirborneCard();
-        });
+        vectorHandle.addEventListener(type, finishHeadingDrag);
+    }
+    aircraftLayer.addEventListener("pointerdown", event => {
+        const marker = event.target.closest(".aircraftMarker");
+        if (!marker || event.target.closest("#airborneCard") || event.button !== 0 || event.pointerType !== "mouse") return;
+        const call = marker.dataset.callsign;
+        const now = performance.now();
+        const doubleClick = lastAircraftPointer?.call === call && now - lastAircraftPointer.time < 450;
+        lastAircraftPointer = {call, time:now};
+        const armed = headingArmed?.call === call && now < headingArmed.expires;
+        if (!doubleClick && !armed) return;
+        if (!ownsRadarAircraft(call)) {
+            radarNotice("Assume " + call + " before drawing a heading.");
+            return;
+        }
+        headingArmed = undefined;
+        event.preventDefault();
+        if (separationDrag) {
+            separationDrag.line.remove();
+            separationDrag = undefined;
+        }
+        beginHeadingDrag(call, event, marker);
+    });
+    aircraftLayer.addEventListener("dblclick", event => {
+        const marker = event.target.closest(".aircraftMarker");
+        if (!marker || event.target.closest("#airborneCard")) return;
+        const call = marker.dataset.callsign;
+        if (!isAirborne(call)) return;
+        if (!ownsRadarAircraft(call)) {
+            radarNotice("Assume " + call + " before drawing a heading.");
+            return;
+        }
+        headingArmed = {call, expires:performance.now() + 4000};
+        radarNotice("Drag a heading for " + call + ".");
+    });
+    map.addEventListener("pointermove", updateHeadingDrag);
+    for (const type of ["pointerup","pointercancel","lostpointercapture"]) {
+        map.addEventListener(type, finishHeadingDrag);
     }
     id("airborneTransfer").onclick = () => openRadarTransfer(tagCall());
     const tagHandle = id("airbornePlan");
@@ -3385,6 +3437,8 @@ function updateAircraft() {
         headingDrag?.line?.remove();
         for (const call of headingVectorLabels.keys()) removeHeadingVectorLabels(call);
         headingDrag = undefined;
+        headingArmed = undefined;
+        lastAircraftPointer = undefined;
         airborneCard.removeAttribute("data-vector-drag");
         airborneCard.removeAttribute("data-dragging");
         radarPeers = [];
