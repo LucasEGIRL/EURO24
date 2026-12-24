@@ -3045,11 +3045,20 @@ function updateAircraft() {
         id("stationRows").scrollTop = 0;
     }
     id("stationAll").onclick = () => stationFilter(false);
-    id("leaderLength").onclick = () => {
-        leaderLengthScale = leaderLengthScale >= 2 ? 1 : leaderLengthScale + 0.5;
-        id("leaderLength").title = "Leader-line length " + Math.round(leaderLengthScale * 100) + "%";
-        refreshAirborneCard();
-    };
+    function setLeaderLength(direction) {
+        const values = [0, 1, 1.5, 2, 3];
+        let index = values.indexOf(leaderLengthScale);
+        if (index < 0) index = 1;
+        index = (index + direction + values.length) % values.length;
+        leaderLengthScale = values[index];
+        const button = id("leaderLength");
+        button.textContent = leaderLengthScale === 0 ? "LINE\nOFF" : "LINE\n" + leaderLengthScale + "×";
+        button.title = leaderLengthScale === 0 ? "Leader lines off" : "Leader-line length " + Math.round(leaderLengthScale * 100) + "%";
+        const call = tagCall(), marker = call && aircraftMarkers.get(call);
+        if (call && marker) positionAirborneTag(call, marker);
+    }
+    id("leaderLength").onclick = () => setLeaderLength(1);
+    id("leaderLength").oncontextmenu = event => { event.preventDefault(); setLeaderLength(-1); };
     id("toggleLists").onclick = () => { id("scopeLists").hidden = !id("scopeLists").hidden; };
     // Both the Controllers and METAR panels can be repositioned from their
     // header, like a compact EuroScope utility window.
