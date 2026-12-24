@@ -2261,7 +2261,8 @@ function updateAircraft() {
         marker.style.left = point.x + "px";
         marker.style.top = point.y + "px";
         marker.toggleAttribute("data-ground", aircraft.isOnGround === true);
-        marker.toggleAttribute("data-unassumed", aircraft.isOnGround === false && !radarTracks.has(callsign));
+        marker.toggleAttribute("data-unassumed", aircraft.isOnGround === false &&
+            !window.euro24RadarTracks?.has(callsign));
         marker.hidden = aircraft.isOnGround === true && !window.showGroundTraffic;
 
 
@@ -2848,6 +2849,7 @@ function updateAircraft() {
     const airborneCard = id("airborneCard"), radarActions = id("radarActions");
     let leaderLengthScale = 1;
     const radarTracks = new Map();
+    window.euro24RadarTracks = radarTracks;
     const tagOffsets = new Map();
     const headingVectors = new Map();
     const headingVectorLabels = new Map();
