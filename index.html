@@ -209,22 +209,24 @@
         #radarActions label { display:grid; gap:5px; }
         #radarActions input { width:100%; }
         #radarActions[data-mode="handoff"] {
-            width:min(210px, 95vw); padding:0 0 3px; background:#102422; border-color:#527471;
+            width:min(145px, 95vw); padding:0 0 2px; background:#102422; border-color:#527471;
         }
         #radarActions[data-mode="handoff"] > header {
             display:flex; justify-content:space-between; gap:6px; padding:3px 6px;
             background:#183d39; border-bottom:1px solid #50746d; color:#a0d8cf;
-            font-size:11px; letter-spacing:.035em;
+            font-size:10px; letter-spacing:.035em;
         }
         #radarActions[data-mode="handoff"] > :is(button,details,p) { margin:0; }
         #radarActions[data-mode="handoff"] button, #radarActions[data-mode="handoff"] summary {
-            display:block; width:100%; border:0; padding:4px 7px; color:#d5eeea;
-            text-align:left; background:transparent; font:inherit; cursor:pointer;
+            display:block; width:100%; border:0; padding:2px 6px; color:#d5eeea;
+            text-align:left; background:transparent; font:11px/13px Consolas,monospace; cursor:pointer;
         }
         #radarActions[data-mode="handoff"] button:hover, #radarActions[data-mode="handoff"] button:focus-visible,
         #radarActions[data-mode="handoff"] summary:hover { background:#27524a; }
-        #radarActions[data-mode="handoff"] details button { padding-left:19px; color:#b0d7d0; }
-        #radarActions[data-mode="handoff"] p { padding:5px 7px; color:#a4bfbc; }
+        #radarActions[data-mode="handoff"] details summary { color:#d5eeea; }
+        #radarActions[data-mode="handoff"] details summary::-webkit-details-marker { display:none; }
+        #radarActions[data-mode="handoff"] .handoffChoices button { padding-left:12px; color:#b0d7d0; font-size:10px; }
+        #radarActions[data-mode="handoff"] p { padding:3px 6px; color:#a4bfbc; font-size:10px; }
         #radarActions[data-mode="picker"] { width:min(174px, 94vw); padding:4px; background:#142c29; }
         #radarActions[data-mode="picker"] header { background:#23504a; padding:2px 4px; }
         #radarActions .radarChoices { max-height:min(200px, 32vh); overflow:auto; scrollbar-width:thin; }
@@ -3084,7 +3086,7 @@ function updateAircraft() {
         const heading = document.createElement("strong");
         heading.textContent = call;
         if (title) header.append(title + " ", heading);
-        else if (mode === "handoff") header.append("Handoff", heading);
+        else if (mode === "handoff") header.append("Handoff");
         else header.append(heading);
         radarActions.replaceChildren(header);
     }
@@ -3176,43 +3178,50 @@ function updateAircraft() {
             radarCommand(command, call, options);
             radarActions.hidden = true;
         });
-        if (track?.offer && track.offer.to === radarPeerId) {
-            radarActions.append(action("Assume", "accept"), action("Refuse", "decline"));
-        } else if (canControlAircraft(call)) {
-            if (!track) radarActions.append(action("Assume aircraft", "assume"));
-            if (track?.offer) {
-                radarActions.append(action("Cancel handover to " + track.offer.station, "cancel"));
-            } else {
-                const filed = findPlan(call);
-                const destination = String(edits.get(filed ? planKey(filed) : keyOf(call))?.arriving ?? filed?.arriving ?? "").toUpperCase();
-                const destinationRegion = Object.keys(regions).find(code => regions[code].slice(1).includes(destination));
-                const priority = peer => peer.airport === destination && /_(APP|TWR)$/.test(peer.name) ? 0 :
-                    peer.region === destinationRegion && /_CTR$/.test(peer.name) ? 1 :
-                    peer.region === session?.region && /_CTR$/.test(peer.name) ? 2 : 3;
-                const peers = radarPeers.filter(peer => peer.id !== radarPeerId && peer.frequency &&
-                    isNearbyHandoffPeer(peer) && isCompatibleHandoffRole(peer))
-                    .sort((a,b) => priority(a)-priority(b) || a.name.localeCompare(b.name));
-                const suggested = peers[0];
-                if (suggested && priority(suggested) < 3) {
-                    radarActions.append(action("Transfer " + suggested.frequency + " " + suggested.name, "offer", {to:suggested.id}));
-                }
-                if (peers.length) {
-                    const manual = document.createElement("details");
-                    manual.open = Boolean(wasOpen);
-                    const summary = document.createElement("summary");
-                    summary.textContent = "Next controller ›";
-                    manual.append(summary, ...peers.map(peer => action(peer.frequency + "  " + peer.name, "offer", {to:peer.id})));
-                    manual.ontoggle = () => {
-                        if (manual.isConnected && !radarActions.hidden) positionRadarActions(point);
-                    };
-                    radarActions.append(manual);
-                } else {
-                    note("No connected ATC frequencies available.");
-                }
+        const connectedPeers = () => {
+            const filed = findPlan(call);
+            const destination = String(edits.get(filed ? planKey(filed) : keyOf(call))?.arriving ?? filed?.arriving ?? "").toUpperCase();
+            const destinationRegion = Object.keys(regions).find(code => regions[code].slice(1).includes(destination));
+            const priority = peer => peer.airport === destination && /_(APP|TWR)$/.test(peer.name) ? 0 :
+                peer.region === destinationRegion && /_CTR$/.test(peer.name) ? 1 :
+                peer.region === session?.region && /_CTR$/.test(peer.name) ? 2 : 3;
+            return radarPeers.filter(peer => peer.id !== radarPeerId && peer.frequency &&
+                isNearbyHandoffPeer(peer) && isCompatibleHandoffRole(peer))
+                .sort((a,b) => priority(a)-priority(b) || a.name.localeCompare(b.name));
+        };
+        const addManualTransfer = peers => {
+            if (!peers.length) return;
+            const manual = document.createElement("details");
+            manual.open = Boolean(wasOpen);
+            const summary = document.createElement("summary");
+            summary.textContent = "manual transfer";
+            const choices = document.createElement("div");
+            choices.className = "handoffChoices";
+            for (const peer of peers) {
+                choices.append(action(peer.frequency + "  " + peer.name, "offer", {to:peer.id}));
             }
-            if (track) radarActions.append(action("Release aircraft", "release"));
+            manual.append(summary, choices);
+            manual.ontoggle = () => {
+                if (manual.isConnected && !radarActions.hidden) positionRadarActions(point);
+            };
+            radarActions.append(manual);
+        };
+        if (track?.offer && track.offer.to === radarPeerId) {
+            // Incoming handoffs are the only place Assume/Refuse are shown.
+            radarActions.append(action("assume", "accept"), action("refuse", "decline"));
+        } else if (canControlAircraft(call)) {
+            const peers = connectedPeers();
+            if (!track?.offer) {
+                const suggested = peers[0];
+                if (suggested) radarActions.append(action("transfer", "offer", {to:suggested.id}));
+                addManualTransfer(peers);
+            } else {
+                note("transfer pending");
+            }
+            if (track) radarActions.append(action("release", "release"));
+            if (!peers.length && !track) note("No connected ATC frequencies available.");
         } else {
-            note(track ? "Controlled by " + track.station : "Connect as ATC to assume or hand over.");
+            note(track ? "Controlled by " + track.station : "No handoff available.");
         }
         positionRadarActions(point);
         radarActions.querySelector("button")?.focus({preventScroll:true});
