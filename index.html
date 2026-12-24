@@ -552,7 +552,8 @@
         #scopeLists button { padding:0 5px; background:#2b302f; border:1px solid #525b57; color:#d5d9d7; font: bold 12px/17px Consolas,monospace; }
         #scopeLists button:hover, #scopeLists button[aria-pressed=true] { background:#094438; color:#b6ffdc; border-color:#4c8977; }
         #stationRows, #weatherRows { color:#b2b9b6; padding:3px 6px 5px; line-height:1.2; background:transparent; }
-        #stationRows { max-height:26dvh; overflow:auto; scrollbar-width:thin; }
+        #stationRows { max-height:26dvh; overflow:auto; scrollbar-width:none; }
+        #stationRows::-webkit-scrollbar { display:none; width:0; height:0; }
         #stationRows div { display:grid; grid-template-columns:1ch minmax(0,1fr) 7ch; gap:4px; color:#e8d77e; }
         #stationRows div:hover, #weatherRows .metarRow:hover { background:#243633; }
         #stationRows :is(b,span) { text-overflow:ellipsis; white-space:nowrap; overflow:hidden; }
