@@ -108,6 +108,14 @@
         .aircraftIcon.emergency {
             filter: drop-shadow(0 0 5px red);
         }
+        /* Ground traffic uses a bright top-down EuroScope-style aircraft
+           silhouette instead of the airborne aircraft image. */
+        .aircraftMarker[data-ground] .aircraftIcon {
+            width:30px; height:30px; background:#ffd51a;
+            clip-path:polygon(50% 0%,58% 7%,61% 30%,93% 43%,96% 52%,94% 58%,61% 53%,58% 82%,68% 91%,66% 97%,50% 91%,34% 97%,32% 91%,42% 82%,39% 53%,6% 58%,4% 52%,7% 43%,39% 30%,42% 7%);
+            filter:drop-shadow(0 0 2px #111) drop-shadow(0 0 1px #ffd51a);
+        }
+        .aircraftMarker[data-ground] .aircraftImage { display:none; }
 
         .aircraftLabel {
             position: absolute;
@@ -1876,6 +1884,7 @@ function updateAircraft() {
         const point = projectAircraft(aircraft.position);
         marker.style.left = point.x + "px";
         marker.style.top = point.y + "px";
+        marker.toggleAttribute("data-ground", aircraft.isOnGround === true);
 
 
         // Aircraft image
