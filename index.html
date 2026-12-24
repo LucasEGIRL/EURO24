@@ -583,11 +583,15 @@
         #wxBar span { font:12px Tahoma,sans-serif; background:#094438; color:#fff; height:100%; padding:0 6px; display:flex; align-items:center; min-width:150px; flex:1 0 auto; border:1px outset #32645a; }
         #wxBar .primary { color:#ffaa63; }
         #metarButton { min-width:52px; }
-        #metarMenu { position:absolute; right:8px; top:27px; z-index:8; width:158px; max-height:260px; overflow:auto; padding:0; background:#1b2221; border:1px solid #6c837d; color:#d8e1de; font:11px/1.2 Consolas,monospace; box-shadow:2px 3px 0 #07100e; }
-        #metarMenu::before { content:"METAR"; display:block; padding:3px 6px; background:#0b4a40; border-bottom:1px solid #77a69a; color:#fff; font-weight:bold; letter-spacing:.08em; }
-        #metarMenu label { display:block; padding:3px 6px; white-space:nowrap; cursor:pointer; border-bottom:1px solid #29302e; }
+        #metarMenu { position:absolute; right:8px; top:27px; z-index:8; width:205px; max-height:300px; overflow:auto; padding:0 0 3px; background:#1b2221; border:1px solid #718a83; color:#d8e1de; font:11px/1.2 Consolas,monospace; box-shadow:2px 3px 0 #07100e; }
+        #metarMenu .metarMenuHead { position:sticky; top:0; z-index:1; display:flex; align-items:center; gap:4px; padding:3px 5px; background:#0b4a40; border-bottom:1px solid #77a69a; color:#fff; font-weight:bold; letter-spacing:.08em; }
+        #metarMenu .metarMenuHead span { flex:1; }
+        #metarMenu .metarMenuHead button { padding:1px 4px; border:1px solid #79a69b; background:#15342f; color:#c8fff0; font:10px Consolas,monospace; cursor:pointer; }
+        #metarMenu .metarMenuHead button:hover { background:#2d6658; color:#fff; }
+        #metarMenu label { display:flex; align-items:center; gap:5px; padding:4px 6px; white-space:nowrap; cursor:pointer; border-bottom:1px solid #29302e; }
         #metarMenu label:hover { background:#31524b; color:#fff; }
         #metarMenu label:has(input:checked) { color:#91f0dc; background:#203b35; }
+        #metarMenu label small { margin-left:auto; color:#91aaa3; overflow:hidden; text-overflow:ellipsis; }
         #metarMenu input { width:11px; height:11px; margin:0 5px 0 0; accent-color:#8de5cb; vertical-align:-1px; }
         .aircraftMarker { pointer-events:auto; cursor:pointer; }
         .aircraftMarker[data-selected], .aircraftMarker:hover { z-index:2; }
@@ -2058,7 +2062,7 @@ function updateAircraft() {
     let source, plans = [], controllers = null, lastUpdate = 0, latestWeather = null;
     // Shared with the earlier traffic-rendering script block.
     window.showGroundTraffic = true;
-    let selectedMetars = new Set();
+    let selectedMetars = new Set(), metarSelectionReady = false;
 
     const toolbar = document.querySelector(".strip");
     toolbar.addEventListener("wheel", event => {
@@ -3128,15 +3132,29 @@ function updateAircraft() {
             return;
         }
         const order = [...new Set([...localCodes(),...regions[session.region].slice(1)])];
-        if (!selectedMetars.size) selectedMetars = new Set(order);
+        if (!metarSelectionReady) { selectedMetars = new Set(order); metarSelectionReady = true; }
         selectedMetars = new Set(order.filter(code => selectedMetars.has(code)));
         const metarMenu = id("metarMenu");
         metarMenu.replaceChildren();
+        const menuHead = document.createElement("div");
+        menuHead.className = "metarMenuHead";
+        const menuTitle = document.createElement("span");
+        menuTitle.textContent = "METAR";
+        const selectAll = document.createElement("button");
+        selectAll.type = "button"; selectAll.textContent = "ALL";
+        selectAll.onclick = () => { selectedMetars = new Set(order); showWeather(latestWeather); };
+        const selectNone = document.createElement("button");
+        selectNone.type = "button"; selectNone.textContent = "NONE";
+        selectNone.onclick = () => { selectedMetars.clear(); showWeather(latestWeather); };
+        menuHead.append(menuTitle, selectAll, selectNone);
+        metarMenu.append(menuHead);
         for (const code of order) {
             const label = document.createElement("label"), checkbox = document.createElement("input");
             checkbox.type = "checkbox"; checkbox.checked = selectedMetars.has(code);
             checkbox.onchange = () => { checkbox.checked ? selectedMetars.add(code) : selectedMetars.delete(code); showWeather(latestWeather); };
-            label.append(checkbox, " ", code); metarMenu.append(label);
+            const name = document.createElement("small");
+            name.textContent = airports[code]?.[0] || "";
+            label.append(checkbox, code, name); metarMenu.append(label);
         }
         for (const code of order) {
             if (!selectedMetars.has(code)) continue;
