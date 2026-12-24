@@ -1475,7 +1475,7 @@ function updateMap() {
     mapContent.style.setProperty("--counter", markerScale);
         mapContent.style.setProperty("--map-scale", scale);
         mapContent.style.setProperty("--ground-icon-size",
-            Math.min(26, 9 * Math.sqrt(Math.max(1, zoom))) * scale + "px");
+            Math.min(16, 6.5 * Math.sqrt(Math.max(1, zoom))) * scale + "px");
     mapContent.style.setProperty("--separation-scale", 1 / scale);
     mapContent.style.setProperty("--secondary", scale >= 0.95 ? "block" : "none");
 
