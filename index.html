@@ -1942,7 +1942,7 @@ function updateAircraft() {
         // Aircraft information
 
         const heading = Number.isFinite(aircraft.heading) ? Math.round(aircraft.heading) : null;
-        const speed = aircraft.groundSpeed ?? aircraft.speed;
+        const speed = aircraft.speed ?? aircraft.groundSpeed;
         const compact = value => value == null ? "---" : value < 0 ? String(value) : String(value).padStart(3, "0");
         const label = marker.querySelector(".aircraftLabel");
         label.textContent = `${callsign}\n${formatCruiseAltitude(aircraft.altitude)}  ${compact(heading)}°\n${Number.isFinite(speed) ? Math.round(speed) + " KT" : "--- KT"}`;
@@ -2032,7 +2032,7 @@ function updateAircraft() {
         <button id="airborneTransfer" type="button" title="Handover (T)" hidden></button><span id="airborneType"></span></header>
     <div class="observed"><span id="airborneTelemetry"></span><span id="airborneRoute"></span><span id="airborneDestination"></span></div>
     <div class="assignments">
-        <button id="airborneSpeed" type="button" title="Live ground speed · Click to assign speed (S)"><span id="airborneLiveSpeed">---</span><span id="airborneSpeedTarget"></span></button>
+        <button id="airborneSpeed" type="button" title="Live speed · Click to assign speed (S)"><span id="airborneLiveSpeed">---</span><span id="airborneSpeedTarget"></span></button>
         <button id="airborneLevel" type="button" title="Assign cruise altitude or flight level (L)">CRZ</button>
         <button id="airborneHeading" type="button" title="Drag to draw a heading vector · Click for heading menu (H)">H---</button>
     </div>
@@ -2624,7 +2624,7 @@ function updateAircraft() {
         id("airbornePlan").textContent = call;
         id("airbornePlan").title = "Drag to move tag · Click for flight plan" + (plan.flightlevel ? " · Cruise " + plan.flightlevel : "");
         id("airborneType").textContent = plan?.aircraft || aircraft.aircraftType || "";
-        const speed = aircraft.groundSpeed ?? aircraft.speed;
+        const speed = aircraft.speed ?? aircraft.groundSpeed;
         const three = value => value < 0 ? String(Math.round(value)) : String(Math.round(value)).padStart(3, "0");
         id("airborneTelemetry").textContent = formatCruiseAltitude(aircraft.altitude);
         id("airborneTelemetry").title = Number.isFinite(aircraft.altitude) ? aircraft.altitude + " ft" : "Altitude unavailable";
@@ -2765,7 +2765,7 @@ function updateAircraft() {
         positionRadarActions(point);
         const aircraft = aircraftData[call];
         const observed = {heading:aircraft.heading, level:aircraft.altitude / 100,
-            speed:aircraft.groundSpeed ?? aircraft.speed}[field];
+            speed:aircraft.speed ?? aircraft.groundSpeed}[field];
         const center = value ?? (Number.isFinite(observed) ? observed : start);
         const nearestIndex = Math.max(0, Math.min(choices.children.length-1, Math.round((center-start)/step)));
         const nearest = choices.children[field === "heading" ? nearestIndex : choices.children.length-1-nearestIndex];
@@ -3324,8 +3324,38 @@ function updateAircraft() {
             }
     id("metarButton").onclick = event => {
         event.stopPropagation();
-        id("metarMenu").hidden = !id("metarMenu").hidden;
+        const menu = id("metarMenu");
+        menu.hidden = !menu.hidden;
+        if (!menu.hidden) {
+            try {
+                const saved = JSON.parse(localStorage.getItem("euro24-metar-position") || "null");
+                if (saved && Number.isFinite(saved.left) && Number.isFinite(saved.top)) {
+                    menu.style.right = "auto";
+                    menu.style.left = Math.max(4, saved.left) + "px";
+                    menu.style.top = Math.max(28, saved.top) + "px";
+                }
+            } catch {}
+        }
     };
+    id("metarMenu").addEventListener("pointerdown", event => {
+        const header = event.target.closest(".metarMenuHead");
+        if (!header || event.target.closest("button") || event.button !== 0) return;
+        const menu = id("metarMenu"), rect = menu.getBoundingClientRect();
+        const start = {x:event.clientX, y:event.clientY, left:rect.left, top:rect.top};
+        header.setPointerCapture(event.pointerId);
+        const move = e => {
+            menu.style.right = "auto";
+            menu.style.left = Math.max(4, start.left + e.clientX - start.x) + "px";
+            menu.style.top = Math.max(28, start.top + e.clientY - start.y) + "px";
+        };
+        const end = () => {
+            header.removeEventListener("pointermove", move);
+            header.removeEventListener("pointerup", end);
+            try { localStorage.setItem("euro24-metar-position", JSON.stringify({left:menu.offsetLeft, top:menu.offsetTop})); } catch {}
+        };
+        header.addEventListener("pointermove", move);
+        header.addEventListener("pointerup", end, {once:true});
+    });
     id("groundTraffic").onclick = () => {
         window.showGroundTraffic = !window.showGroundTraffic;
         id("groundTraffic").setAttribute("aria-pressed", window.showGroundTraffic);
