@@ -2672,11 +2672,13 @@ function updateAircraft() {
             level:{title:"Cruise altitude / flight level", min:0, max:600, step:5},
             speed:{title:"Speed (KT)", min:0, max:999, step:10}
         }[field];
-        const shortPicker = field !== "heading";
+        // Keep all assignment pickers compact and consistent, including
+        // heading, which uses the same scrollable style as Cruise.
+        const shortPicker = true;
         beginRadarActions(call, shortPicker ? "short-picker" : "picker", settings.title);
         if (shortPicker) {
             const header = radarActions.querySelector("header");
-            header.textContent = field === "speed" ? "Speed KT" : "Cruise";
+            header.textContent = field === "heading" ? "Heading" : field === "speed" ? "Speed KT" : "Cruise";
             header.title = call;
         }
         const form = document.createElement("form"), label = document.createElement("label");
