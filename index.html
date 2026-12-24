@@ -82,7 +82,7 @@
         .separationTrack { stroke:#71e4df; stroke-width:1.75px; }
         .separationLink { stroke:#9ab6b7; stroke-width:1.25px; stroke-dasharray:4 4; }
         .separationPair { marker-start:url(#separationEndpoint); marker-end:url(#separationEndpoint); }
-        .headingVector { stroke:#fff; stroke-width:1.4px; }
+        .headingVector { stroke:#fff; stroke-width:1.4px; marker-end:none !important; }
         .headingVector:is([data-preview],[data-observed]) { stroke:#fff; stroke-dasharray:5 3; }
         .separationLabel {
             position:absolute; pointer-events:auto; white-space:pre; cursor:pointer;
@@ -1645,6 +1645,7 @@ let suppressRadarDoubleClick = 0;
 function separationLine(className) {
     const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
     line.setAttribute("class", className);
+    if (className.includes("headingVector")) line.setAttribute("marker-end", "none");
     separationLines.append(line);
     return line;
 }
