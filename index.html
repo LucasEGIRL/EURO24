@@ -61,6 +61,7 @@
         #airports .secondary { display:var(--secondary); }
         #navigationLayer { position:absolute; inset:0; pointer-events:none; z-index:1; }
         #navigationLayer .sectorOverlay { position:absolute; inset:0; width:100%; height:100%; }
+        #navigationLayer .procedureOverlay { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
         .navFix { position:absolute; transform:scale(var(--counter,1)); transform-origin:0 0; color:#899b97; font:10px/1 Consolas,monospace; white-space:nowrap; text-shadow:0 1px 2px #000; margin:0; }
         #navigationLayer .navFix { transform:scale(var(--counter,1)) translate(-3px,-5px); }
         .navFix::before { content:""; display:inline-block; width:4px; height:4px; margin-right:3px; border:1px solid currentColor; transform:rotate(45deg); vertical-align:1px; }
@@ -606,6 +607,26 @@
         #metarMenu label:has(input:checked) { color:#91f0dc; }
         #metarMenu label small { margin-left:auto; width:145px; color:#b7c8c3; overflow:hidden; text-overflow:ellipsis; }
         #metarMenu input { width:11px; height:11px; margin:0 5px 0 0; accent-color:#8de5cb; vertical-align:-1px; }
+        #procedureMenu { position:absolute; right:8px; top:27px; z-index:8; width:min(360px,calc(100vw - 16px)); max-height:430px; overflow:auto; padding:4px; background:#1b2826; border:1px solid #6b8f85; color:#e7eeeb; font:11px/1.2 Consolas,monospace; box-shadow:2px 3px 0 #07100e; }
+        #procedureMenu .procedureHead { position:sticky; top:-4px; z-index:1; display:flex; align-items:center; gap:4px; padding:4px 6px; background:#094438; color:#fff; font-weight:bold; }
+        #procedureMenu .procedureHead span { flex:1; }
+        #procedureMenu .procedureTools { display:flex; gap:4px; padding:5px 0; }
+        #procedureMenu button { padding:2px 5px; background:#15342f; border:1px solid #5b8b7e; color:#c8fff0; font:10px Consolas,monospace; cursor:pointer; }
+        #procedureMenu button:hover { background:#2d6658; color:#fff; }
+        #procedureMenu .procedureGroup { margin-top:5px; border-top:1px solid #3e615b; }
+        #procedureMenu .procedureGroup strong { display:block; padding:4px 5px; color:#a5ffd5; }
+        #procedureMenu label { display:flex; align-items:center; gap:5px; padding:3px 5px; cursor:pointer; white-space:nowrap; }
+        #procedureMenu label:nth-of-type(even) { background:#24312f; }
+        #procedureMenu label:hover { background:#205444; }
+        #procedureMenu label small { margin-left:auto; color:#afc6c0; }
+        #procedureMenu input { accent-color:#8de5cb; }
+        .procedureLine { fill:none; stroke-width:1px; vector-effect:non-scaling-stroke; opacity:.82; }
+        .procedureLine.sid { stroke:#55e0d1; }
+        .procedureLine.star { stroke:#ffd36b; }
+        .procedureText { font:9px Consolas,monospace; paint-order:stroke; stroke:#101616; stroke-width:3px; stroke-linejoin:round; }
+        .procedureText.sid { fill:#8ff8e9; }
+        .procedureText.star { fill:#ffe4a0; }
+        .procedureHeading { font-size:8px; opacity:.9; }
         .aircraftMarker { pointer-events:auto; cursor:pointer; }
         .aircraftMarker[data-selected], .aircraftMarker:hover { z-index:2; }
         .aircraftMarker[data-selected] .aircraftLabel, .aircraftMarker:hover .aircraftLabel { color:#ffda8b; }
@@ -669,10 +690,12 @@
             <button id="leaderLength" class="stack" title="Change leader-line length">LINE<br>+</button>
             <button id="metarButton" title="Choose METAR airports">METAR</button>
             <button id="groundTraffic" title="Show or hide ground aircraft" aria-pressed="true">GROUND</button>
-            <button id="fixMode" title="Cycle all fixes, official only, off">FIXES ALL</button>
+            <button id="fixMode" title="Show or hide the official chart waypoints">FIXES</button>
+            <button id="procedureMode" title="Choose SID and STAR overlays">SID/STAR</button>
             <div id="wxBar" aria-label="Airport weather"></div>
         </div>
         <div id="metarMenu" hidden aria-label="METAR airport selection"></div>
+        <div id="procedureMenu" hidden aria-label="SID and STAR selection"></div>
         <button id="wideTop" title="Fit map width" aria-label="Fit map width"><svg viewBox="0 0 18 18"><path d="M1 2v14m16-14v14M3 9h12M6 6 3 9l3 3m6-6 3 3-3 3"/></svg></button>
         <button id="fitTop" title="Fit world" aria-label="Fit world"><svg viewBox="0 0 18 18"><path d="M2 2h14v14H2zM5 5h8v8H5z"/></svg></button>
         <button id="screen" title="Toggle fullscreen" aria-label="Toggle fullscreen"><svg viewBox="0 0 18 18"><path d="M2 7V2h5m4 0h5v5M2 11v5h5m4 0h5v-5"/></svg></button>
@@ -1839,6 +1862,9 @@ function projectAircraft(position) {
     return {x: east, y: south};
 }
 
+// Official 24SPY chart fixes. Coordinates are already in the map's 1200x1200 reference frame.
+// Keep this catalogue static so newer 24PILOT/AeroNav additions do not change the chart.
+const chartNavigationFixes = [['ENDER','W',401.64,593.26],['KENED','W',492.85,622.96],['SETHR','W',651.95,663.27],['SUNST','W',345.07,637.81],['BUCFA','W',407.29,673.17],['KUNAV','W',493.56,681.65],['HAWFA','W',531.74,701.45],['QUEEN','W',588.11,739.51],['LAVNO','W',639.93,762.97],['ATPEV','W',673.17,750.24],['SAWPE','W',320.32,694.38],['ICTAM','W',473.05,710.64],['BEANS','W',325.98,775.70],['LOGAN','W',400.22,791.25],['MOGTA','W',494.97,819.54],['JAMSI','W',709.23,810.34],['EXMOR','W',413.66,853.48],['PEPUL','W',524.67,873.98],['GODLU','W',651.95,859.13],['LAZER','W',702.16,879.64],['EMJAY','W',457.50,946.82],['ODOKU','W',574.88,946.82],['DEATH','W',412.24,1063.43],['TRELN','W',506.29,1041.57],['REAPR','W',601.04,1026.01],['MLR','V',409.41,733.98],['BLA','V',533.16,736.81],['RFD','V',574.31,787.01],['GRY','V',444.77,819.54],['TRN','V',591.14,887.42],['SHELL','W',341.00,161.50],['NIKON','W',494.00,142.50],['CHILY','W',661.50,159.00],['SHIBA','W',427.50,188.00],['LETSE','W',573.00,214.00],['HONDA','W',692.00,214.00],['ASTRO','W',456.50,258.50],['GULEG','W',387.00,307.50],['PIPER','W',479.00,314.50],['ONDER','W',561.50,335.00],['KNIFE','W',637.00,317.50],['TUDEP','W',449.50,383.00],['ALLRY','W',690.00,383.50],['HME','V',534.00,246.50],['CRAZY','W',812.11,218.53],['WOTAN','W',979.68,236.94],['WAGON','W',1082.81,269.47],['WELLS','W',880.24,307.53],['SQUID','W',1003.62,309.37],['ZESTA','W',1111.66,335.77],['TINDR','W',726.17,345.59],['NOONU','W',927.51,378.74],['KELLA','W',980.91,382.42],['STRAX','W',744.58,396.54],['SISTA','W',960.04,442.58],['TALIS','W',890.68,453.63],['COC','V',778.35,297.71],['PER','V',786.94,362.78],['BTM','V',874.10,371.99],['ORG','V',815.79,418.02],['FORIA','W',683.25,1010.62],['AQWRT','W',776.12,953.12],['FORCE','W',825.02,1078.34],['GRASS','W',805.39,848.35],['RENTS','W',885.47,814.23],['MASEV','W',836.68,1040.51],['JACKI','W',975.12,886.19],['ALTRS','W',989.95,1080.46],['MUONE','W',1022.48,1011.87],['BOBUX','W',1035.91,945.40],['DEBUG','W',1112.99,887.42],['JAZZR','W',1111.57,1011.87],['NUBER','W',1197.84,959.54],['DIR','V',746.75,1031.25],['CAN','V',719.00,982.75],['LCK','V',838.50,909.00],['KIN','V',929.50,868.50],['PFO','V',936.50,935.25],['HUT','V',931.00,985.75],['CAMEL','W',831.75,515.62],['DUNKS','W',907.87,518.69],['ROSMO','W',1031.86,483.09],['UDMUG','W',1147.88,437.05],['CYRIL','W',889.45,584.37],['MORRD','W',1147.88,558.59],['LLIME','W',1181.64,495.37],['DOGGO','W',990.73,652.51],['ABSRS','W',1197.60,646.37],['BILLO','W',1110.43,691.79],['JUSTY','W',1016.51,740.90],['CHAIN','W',1196.98,769.14],['HOT','V',987.05,534.04],['NJF','V',1095.09,582.53],['IZO','V',1084.04,621.20],['DIZ','V',1127.01,626.11],['TRE','V',981.53,587.44],['DET','V',1107.98,760.54],['BULLY','W',273.77,279.30],['FROOT','W',206.25,354.18],['EURAD','W',340.68,375.05],['BOBOS','W',136.27,415.57],['BLANK','W',368.92,433.37],['THENR','W',204.41,449.33],['ACRES','W',86.55,469.59],['YOUTH','W',282.98,488.00],['UWAIS','W',32.53,518.08],['EZYDB','W',373.21,533.42],['FRANK','W',38.67,596.04],['CELAR','W',229.58,628.57],['THACC','W',38.06,681.36],['SHREK','W',133.82,688.73],['SPACE','W',234.49,707.75],['GOL','V',112.95,553.68],['GVK','V',160.21,544.47],['HAW','V',203.79,517.47],['HACKE','W',53.00,791.00],['GEORG','W',143.00,816.50],['SEEKS','W',237.00,847.00],['HECKS','W',31.00,890.50],['PACKT','W',107.00,911.00],['STACK','W',207.50,946.00],['ALDER','W',329.50,922.50],['WASTE','W',101.00,995.50],['HOGGS','W',314.50,986.00],['ROBUX','W',268.50,1067.50],['KRT','V',82.50,834.00],['SAU','V',136.50,860.50],['BAR','V',222.50,891.50],['GERLD','W',443.50,422.50],['RENDR','W',487.00,432.00],['JOOPY','W',589.50,421.50],['PROBE','W',530.50,471.00],['DINER','W',654.00,476.50],['WELSH','W',486.50,531.50],['INDEX','W',545.50,569.50],['GAVIN','W',679.00,590.00],['SILVA','W',798.00,592.00],['OCEEN','W',735.00,628.50],['ROM','V',710.50,468.50],['RES','V',612.00,535.50],['VOX','V',737.50,532.00],['ANYMS','W',768.00,764.50],['CAWZE','W',815.62,659.12],['CLR','V',829.87,731.75],['DEL','V',912.12,696.25]];
 const sectorShapes = [
     ["IRFD",[[636.4,1200],[636.4,925.5],[763.1,864.8],[754,813.8],[749.2,786.9],[730.6,724],[708.3,685.2],[683.2,642],[372,558.6],[289.7,623.3],[289.7,820],[371.1,897.2],[371.1,1200]]],
     ["ISKP",[[754,813.8],[749.2,786.9],[730.6,724],[708.3,685.2],[839.2,640.4],[887.3,623.3],[970.8,631.7],[966.8,658.6],[944.8,681.8],[949,745.7],[962.9,757.5]]],
@@ -1850,6 +1876,224 @@ const sectorShapes = [
     ["IZOL",[[1200,403],[1119.3,402],[1034,440],[943.9,500],[856.2,499.8],[797.6,528.9],[856.1,578.2],[839.2,640.4],[887.3,623.3],[970.8,631.7],[966.8,658.6],[944.8,681.8],[949,745.7],[962.9,757.5],[1005.9,794.5],[1200,831.9]]],
     ["IBTH",[[708.3,685.2],[683.2,642],[372,558.6],[413.6,445.5],[430.2,400.4],[702.9,400.4],[764.2,432.3],[797.6,528.9],[856.1,578.2],[839.2,640.4]]]
 ];
+function renderProcedureLayer(layer, sectorSvg) {
+    const fixLayer = document.createElement("div");
+    const procedureSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    procedureSvg.setAttribute("viewBox", "0 0 1200 1200");
+    procedureSvg.classList.add("procedureOverlay");
+    layer.append(procedureSvg, fixLayer);
+
+    const fixButton = document.getElementById("fixMode");
+    const procedureButton = document.getElementById("procedureMode");
+    const menu = document.getElementById("procedureMenu");
+    const catalogue = {sids:[], stars:[], fixes:new Map()};
+    const chartFixes = new Map(chartNavigationFixes.map(([name,type,x,y]) =>
+        [String(name).toUpperCase(), {x,y,type}]));
+    let fixesVisible = true;
+    let selectedSids = new Set();
+    let selectedStars = new Set();
+
+    const pointFor = name => {
+        const key = String(name || "").toUpperCase();
+        if (chartFixes.has(key)) {
+            const point = chartFixes.get(key);
+            return {x:point.x, y:point.y};
+        }
+        const site = sites[key];
+        return site ? {x:site[0], y:site[1]} : null;
+    };
+    const text = (value, x, y, kind, extra = "") => {
+        const node = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        node.setAttribute("x", x); node.setAttribute("y", y);
+        node.setAttribute("class", "procedureText " + kind + (extra ? " " + extra : ""));
+        node.textContent = value;
+        procedureSvg.append(node);
+        return node;
+    };
+    const heading = (a,b) => Math.round((Math.atan2(b.x-a.x, a.y-b.y) * 180 / Math.PI + 360) % 360);
+    const altitude = restriction => {
+        if (!restriction || restriction.value == null) return "";
+        const value = Number(restriction.value);
+        if (!Number.isFinite(value)) return "";
+        const unit = String(restriction.unit || "ft").toUpperCase();
+        const valueText = unit === "FL" ? "FL" + String(Math.round(value)).padStart(3,"0") :
+            String(Math.round(value)) + unit;
+        const prefix = restriction.type === "aob" ? "<=" :
+            restriction.type === "aoa" ? ">=" : restriction.type === "exact" ? "" : "";
+        return prefix + valueText;
+    };
+    function drawSegment(a, b, kind, label) {
+        if (!a || !b || (a.x === b.x && a.y === b.y)) return;
+        const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+        line.setAttribute("x1", a.x); line.setAttribute("y1", a.y);
+        line.setAttribute("x2", b.x); line.setAttribute("y2", b.y);
+        line.setAttribute("class", "procedureLine " + kind);
+        line.dataset.procedure = label;
+        procedureSvg.append(line);
+        const hdg = heading(a,b);
+        text("HDG " + String(hdg).padStart(3,"0"), (a.x+b.x)/2+3, (a.y+b.y)/2-3, kind, "procedureHeading");
+    }
+    function drawPoint(item, kind) {
+        if (!item?.point || !item.name) return;
+        const alt = altitude(item.restriction);
+        const shownAltitude = alt || (kind === "star" ? "ALT--" : "");
+        text(item.name + (shownAltitude ? " " + shownAltitude : ""), item.point.x+4, item.point.y-4, kind);
+    }
+    function drawSequence(points, kind, label) {
+        const clean = [];
+        for (const item of points) {
+            if (!item?.point) continue;
+            const previous = clean.at(-1);
+            if (!previous || previous.point.x !== item.point.x || previous.point.y !== item.point.y) clean.push(item);
+        }
+        for (const item of clean) drawPoint(item, kind);
+        for (let i=1; i<clean.length; i++) drawSegment(clean[i-1].point, clean[i].point, kind, label);
+    }
+    function routeItems(procedure, runway) {
+        const route = procedure.runwayRoutes?.[runway] || [];
+        return route.map(leg => ({
+            name: leg.fix || "",
+            point: leg.fix ? pointFor(leg.fix) : null,
+            restriction: leg.altitudeRestriction,
+            course: Number.isFinite(Number(leg.course)) ? Number(leg.course) : null
+        }));
+    }
+    function drawProcedure(procedure, kind) {
+        const runways = Object.keys(procedure.runwayRoutes || {});
+        const route = routeItems(procedure, runways[0]);
+        const airportPoint = pointFor(procedure.airport);
+        const base = [];
+        if (kind === "sid" && airportPoint) base.push({name:procedure.airport, point:airportPoint});
+        base.push(...route.filter(item => item.point));
+        drawSequence(base, kind, procedure.id);
+        const last = base.at(-1);
+        const first = base.find(item => item.name !== procedure.airport) || base[0];
+        const finalLeg = route.at(-1);
+        if (last?.point && finalLeg?.course != null) {
+            const radians = finalLeg.course * Math.PI / 180;
+            const endpoint = {x:last.point.x + Math.sin(radians)*90, y:last.point.y - Math.cos(radians)*90};
+            drawSegment(last.point, endpoint, kind, procedure.id + " VECTOR");
+        }
+        for (const transition of procedure.transitions || []) {
+            const branch = (transition.waypoints || []).map(leg => ({
+                name:leg.fix || "", point:leg.fix ? pointFor(leg.fix) : null,
+                restriction:leg.altitudeRestriction
+            })).filter(item => item.point);
+            if (!branch.length) continue;
+            drawSequence(kind === "sid" ? [last, ...branch] : [...branch, first], kind,
+                procedure.id + " " + transition.name);
+        }
+    }
+    function drawFixes() {
+        const groups = new Map();
+        for (const [name,type,x,y] of chartNavigationFixes) {
+            const key = x + "," + y;
+            if (!groups.has(key)) groups.set(key, {names:[],vor:false,x,y});
+            const group = groups.get(key);
+            group.names.push(name); group.vor ||= type === "V";
+        }
+        const fragment = document.createDocumentFragment();
+        for (const group of groups.values()) {
+            const label = document.createElement("span");
+            label.className = group.vor ? "navFix vor" : "navFix";
+            label.textContent = group.names.join("/");
+            label.style.left = group.x + "px"; label.style.top = group.y + "px";
+            fragment.append(label);
+        }
+        fixLayer.replaceChildren(fragment);
+        fixLayer.hidden = !fixesVisible;
+    }
+    function drawProcedures() {
+        procedureSvg.replaceChildren();
+        for (const procedure of catalogue.sids) if (selectedSids.has(procedure.id)) drawProcedure(procedure, "sid");
+        for (const procedure of catalogue.stars) if (selectedStars.has(procedure.id)) drawProcedure(procedure, "star");
+        const count = selectedSids.size + selectedStars.size;
+        procedureButton.textContent = count ? "SID/STAR " + count : "SID/STAR OFF";
+    }
+    const saveSelection = () => {
+        try {
+            localStorage.setItem("euro24-sids", JSON.stringify([...selectedSids]));
+            localStorage.setItem("euro24-stars", JSON.stringify([...selectedStars]));
+        } catch {}
+    };
+    const restoreSelection = (kind, list) => {
+        let saved = [];
+        try { saved = JSON.parse(localStorage.getItem(kind === "sid" ? "euro24-sids" : "euro24-stars")) || []; } catch {}
+        const available = new Set(list.map(item => item.id));
+        const restored = saved.filter(item => available.has(item));
+        return new Set(restored.length ? restored : list.map(item => item.id));
+    };
+    function buildProcedureMenu() {
+        const escape = value => String(value || "").replace(/[&<>"]/g, char =>
+            ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[char]));
+        menu.innerHTML = '<div class="procedureHead"><span>SID / STAR overlays</span><button type="button" id="closeProcedureMenu">X</button></div>' +
+            '<div class="procedureTools"><button type="button" data-action="all-sid">ALL SIDS</button><button type="button" data-action="none-sid">NO SIDS</button><button type="button" data-action="all-star">ALL STARS</button><button type="button" data-action="none-star">NO STARS</button></div>';
+        for (const [kind, list, selected, title] of [
+            ["sid", catalogue.sids, selectedSids, "SIDS"],
+            ["star", catalogue.stars, selectedStars, "STARS"]
+        ]) {
+            const group = document.createElement("div");
+            group.className = "procedureGroup";
+            group.innerHTML = "<strong>" + title + " (" + list.length + ")</strong>";
+            for (const procedure of list) {
+                const label = document.createElement("label");
+                label.innerHTML = '<input type="checkbox" data-kind="' + kind + '" data-id="' +
+                    escape(procedure.id) + '"' + (selected.has(procedure.id) ? " checked" : "") +
+                    '><span>' + escape(procedure.id) + '</span><small>' +
+                    escape(procedure.airport) + " " + escape((procedure.applicableRunways || []).join("/")) + "</small>";
+                group.append(label);
+            }
+            menu.append(group);
+        }
+        menu.querySelector("#closeProcedureMenu").onclick = () => menu.hidden = true;
+        menu.querySelectorAll("[data-action]").forEach(button => button.onclick = () => {
+            const kind = button.dataset.action.endsWith("sid") ? "sid" : "star";
+            const target = kind === "sid" ? selectedSids : selectedStars;
+            target.clear();
+            if (button.dataset.action.startsWith("all")) {
+                for (const item of kind === "sid" ? catalogue.sids : catalogue.stars) target.add(item.id);
+            }
+            buildProcedureMenu(); drawProcedures(); saveSelection();
+        });
+        menu.querySelectorAll("input[data-kind]").forEach(input => input.onchange = () => {
+            const target = input.dataset.kind === "sid" ? selectedSids : selectedStars;
+            if (input.checked) target.add(input.dataset.id); else target.delete(input.dataset.id);
+            drawProcedures(); saveSelection();
+        });
+    }
+    fixButton.onclick = () => { fixesVisible = !fixesVisible; drawFixes(); fixButton.textContent = fixesVisible ? "FIXES" : "FIXES OFF"; };
+    procedureButton.onclick = () => { menu.hidden = !menu.hidden; };
+    drawFixes();
+    drawProcedures();
+    async function loadProcedures() {
+        try {
+            const [sidResponse, starResponse, fixResponse] = await Promise.all([
+                fetch("https://24pilot.ptfsrp.com/api/sids"),
+                fetch("https://24pilot.ptfsrp.com/api/stars"),
+                fetch("https://24pilot.ptfsrp.com/api/fixes")
+            ]);
+            const sidData = sidResponse.ok ? await sidResponse.json() : {};
+            const starData = starResponse.ok ? await starResponse.json() : {};
+            const fixData = fixResponse.ok ? await fixResponse.json() : {};
+            catalogue.sids = Array.isArray(sidData.sids) ? sidData.sids : [];
+            catalogue.stars = Array.isArray(starData.stars) ? starData.stars : [];
+            for (const fix of fixData.fixes || []) {
+                if (!Number.isFinite(fix.convertedX) || !Number.isFinite(fix.convertedY)) continue;
+                if (!chartFixes.has(String(fix.identifier).toUpperCase())) {
+                    chartFixes.set(String(fix.identifier).toUpperCase(), projectAircraft({x:fix.convertedX,y:fix.convertedY}));
+                }
+            }
+            selectedSids = restoreSelection("sid", catalogue.sids);
+            selectedStars = restoreSelection("star", catalogue.stars);
+            buildProcedureMenu(); drawProcedures();
+        } catch (error) {
+            menu.innerHTML = '<div class="procedureHead"><span>SID / STAR data unavailable</span><button type="button" id="closeProcedureMenu">X</button></div>';
+            menu.querySelector("#closeProcedureMenu").onclick = () => menu.hidden = true;
+            console.warn("Procedure data unavailable", error);
+        }
+    }
+    loadProcedures();
+}
 function renderNavigation() {
     const layer = document.getElementById("navigationLayer");
     if (!layer || layer.childElementCount) return;
@@ -1870,33 +2114,33 @@ function renderNavigation() {
         text.setAttribute("x", center[0]); text.setAttribute("y", center[1]); text.setAttribute("text-anchor", "middle"); text.classList.add("sectorLabel"); text.textContent = name; svg.append(text);
     }
     layer.append(svg);
+    renderProcedureLayer(layer, svg);
+    return;
     const button = document.getElementById("fixMode");
     const fixes = document.createElement("div");
     layer.append(fixes);
-    const modes = ["ALL","OFFICIAL","OFF"];
-    let mode = 0, catalogue;
+    let visible = true;
     function draw() {
         const groups = new Map();
-        for (const [name,type,publisher,x,y] of catalogue.rows) {
-            if (mode === 2 || (mode === 1 && publisher !== "official")) continue;
+        for (const [name,type,x,y] of chartNavigationFixes) {
             const key = x + "," + y;
             if (!groups.has(key)) groups.set(key, {names:[],vor:false,x,y});
             const group = groups.get(key);
             group.names.push(name);
-            group.vor ||= type.startsWith("vor");
+            group.vor ||= type === "V";
         }
         const fragment = document.createDocumentFragment();
         for (const {names,vor,x,y} of groups.values()) {
-            const point = projectAircraft({x,y});
             const label = document.createElement("span");
             label.className = vor ? "navFix vor" : "navFix";
             label.textContent = names.join("/");
-            label.style.left = point.x + "px";
-            label.style.top = point.y + "px";
+            label.style.left = x + "px";
+            label.style.top = y + "px";
             fragment.append(label);
         }
         fixes.replaceChildren(fragment);
-        button.textContent = "FIXES " + modes[mode];
+        fixes.hidden = !visible;
+        button.textContent = visible ? "FIXES" : "FIXES OFF";
         button.title = "Cycle all / official / off · " + catalogue.source +
             (catalogue.fetchedAt ? " fetched " + new Date(catalogue.fetchedAt).toUTCString() : " snapshot");
     }
@@ -3215,6 +3459,46 @@ function updateAircraft() {
             summary.addEventListener("pointerup", end, {once:true});
         });
     }
+    function makeFlightListDraggable(kind) {
+        const panel = id(kind + "List");
+        const handle = panel.querySelector("header");
+        if (!panel || !handle) return;
+        handle.style.cursor = "grab";
+        try {
+            const saved = JSON.parse(localStorage.getItem("euro24-" + kind + "-list-position"));
+            if (saved && Number.isFinite(saved.left) && Number.isFinite(saved.top)) {
+                panel.style.position = "absolute";
+                panel.style.left = saved.left + "px";
+                panel.style.top = saved.top + "px";
+            }
+        } catch {}
+        handle.addEventListener("pointerdown", event => {
+            if (event.button !== 0 || event.target.closest("button,select,input")) return;
+            const parent = id("flightLists"), parentRect = parent.getBoundingClientRect();
+            const rect = panel.getBoundingClientRect();
+            panel.style.position = "absolute";
+            panel.style.width = rect.width + "px";
+            const start = {x:event.clientX, y:event.clientY,
+                left:rect.left - parentRect.left, top:rect.top - parentRect.top};
+            handle.style.cursor = "grabbing";
+            handle.setPointerCapture(event.pointerId);
+            const move = e => {
+                panel.style.left = Math.max(0, start.left + e.clientX - start.x) + "px";
+                panel.style.top = Math.max(0, start.top + e.clientY - start.y) + "px";
+            };
+            const end = () => {
+                handle.style.cursor = "grab";
+                handle.removeEventListener("pointermove", move);
+                handle.removeEventListener("pointerup", end);
+                const left = parseFloat(panel.style.left), top = parseFloat(panel.style.top);
+                try { localStorage.setItem("euro24-" + kind + "-list-position", JSON.stringify({left,top})); } catch {}
+            };
+            handle.addEventListener("pointermove", move);
+            handle.addEventListener("pointerup", end, {once:true});
+        });
+    }
+    makeFlightListDraggable("departure");
+    makeFlightListDraggable("arrival");
 
     function showWeather(data) {
         latestWeather = data;
